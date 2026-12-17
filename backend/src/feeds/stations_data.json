@@ -1,0 +1,212 @@
+{
+  "stations": [
+    {
+      "code": "CNB",
+      "name": "Kanpur Central",
+      "platforms": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+      "same_platform_min": 1.5,
+      "adjacent_platform_min": 3.5,
+      "default_unknown_platform_min": 6.5,
+      "zones": {
+        "1": "north_main",
+        "2": "north_main",
+        "3": "north_main",
+        "4": "central_footbridge",
+        "5": "central_footbridge",
+        "6": "central_footbridge",
+        "7": "south_concourse",
+        "8": "south_concourse",
+        "9": "south_concourse"
+      },
+      "zone_transfer_min": {
+        "north_main->north_main": 3.5,
+        "north_main->central_footbridge": 5.5,
+        "north_main->south_concourse": 8.5,
+        "central_footbridge->north_main": 5.5,
+        "central_footbridge->central_footbridge": 3.5,
+        "central_footbridge->south_concourse": 6.0,
+        "south_concourse->north_main": 8.5,
+        "south_concourse->central_footbridge": 6.0,
+        "south_concourse->south_concourse": 3.5
+      },
+      "sample_journeys": [
+        {
+          "label": "12180 -> 12380 via Kanpur Central (Winter Fog Express)",
+          "leg1": {
+            "train_id": "12180",
+            "train_name": "Agra-Lucknow Intercity",
+            "origin": "Agra Fort (AF)",
+            "interchange": "CNB",
+            "scheduled_arrival": "2026-12-17T18:22:00Z",
+            "platform": "3"
+          },
+          "leg2": {
+            "train_id": "12380",
+            "train_name": "Jallianwala Bagh Express",
+            "interchange": "CNB",
+            "destination": "Lucknow Jn (LKO)",
+            "scheduled_departure": "2026-12-17T18:40:00Z",
+            "platform": "5"
+          }
+        },
+        {
+          "label": "12004 -> 12420 via Kanpur Central (Shatabdi -> Gomti)",
+          "leg1": {
+            "train_id": "12004",
+            "train_name": "Lucknow Swarna Shatabdi",
+            "origin": "New Delhi (NDLS)",
+            "interchange": "CNB",
+            "scheduled_arrival": "2026-12-17T18:22:00Z",
+            "platform": "3"
+          },
+          "leg2": {
+            "train_id": "12420",
+            "train_name": "Gomti Express",
+            "interchange": "CNB",
+            "destination": "Lucknow Jn (LKO)",
+            "scheduled_departure": "2026-12-17T18:40:00Z",
+            "platform": "5"
+          }
+        }
+      ],
+      "connecting_services": [
+        {
+          "train_id": "12380",
+          "train_name": "Jallianwala Bagh Express",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T18:40:00Z",
+          "arrival_time": "2026-12-17T20:05:00Z",
+          "platform": "5"
+        },
+        {
+          "train_id": "12420",
+          "train_name": "Gomti Express",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T18:40:00Z",
+          "arrival_time": "2026-12-17T20:05:00Z",
+          "platform": "5"
+        },
+        {
+          "train_id": "12180",
+          "train_name": "Agra-Lucknow Intercity",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T18:58:00Z",
+          "arrival_time": "2026-12-17T20:20:00Z",
+          "platform": "5"
+        },
+        {
+          "train_id": "11109",
+          "train_name": "Jhansi-Lucknow Intercity",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T19:18:00Z",
+          "arrival_time": "2026-12-17T20:42:00Z",
+          "platform": "4"
+        },
+        {
+          "train_id": "12594",
+          "train_name": "Bhopal-Lucknow Garib Rath",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T19:45:00Z",
+          "arrival_time": "2026-12-17T21:10:00Z",
+          "platform": "2"
+        },
+        {
+          "train_id": "15066",
+          "train_name": "Panvel-Gorakhpur Express",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T20:20:00Z",
+          "arrival_time": "2026-12-17T21:50:00Z",
+          "platform": "6"
+        },
+        {
+          "train_id": "04214",
+          "train_name": "Kanpur-Lucknow MEMU",
+          "destination": "Lucknow Jn (LKO)",
+          "departure_time": "2026-12-17T21:05:00Z",
+          "arrival_time": "2026-12-17T22:40:00Z",
+          "platform": "1"
+        }
+      ]
+    },
+    {
+      "code": "NDLS",
+      "name": "New Delhi Junction",
+      "platforms": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+      "same_platform_min": 1.5,
+      "adjacent_platform_min": 3.5,
+      "default_unknown_platform_min": 8.0,
+      "zones": {
+        "1": "paharganj",
+        "2": "paharganj",
+        "3": "paharganj",
+        "4": "paharganj",
+        "5": "central_deck",
+        "6": "central_deck",
+        "7": "central_deck",
+        "8": "central_deck",
+        "9": "ajmeri_gate",
+        "10": "ajmeri_gate",
+        "11": "ajmeri_gate",
+        "12": "ajmeri_gate"
+      },
+      "zone_transfer_min": {
+        "paharganj->paharganj": 3.5,
+        "paharganj->central_deck": 6.5,
+        "paharganj->ajmeri_gate": 10.5,
+        "central_deck->paharganj": 6.5,
+        "central_deck->central_deck": 3.5,
+        "central_deck->ajmeri_gate": 6.5,
+        "ajmeri_gate->paharganj": 10.5,
+        "ajmeri_gate->central_deck": 6.5,
+        "ajmeri_gate->ajmeri_gate": 3.5
+      },
+      "sample_journeys": [
+        {
+          "label": "12012 -> 12002 via New Delhi (Dense Fog Transfer)",
+          "leg1": {
+            "train_id": "12012",
+            "train_name": "Kalka Shatabdi",
+            "origin": "Chandigarh (CDG)",
+            "interchange": "NDLS",
+            "scheduled_arrival": "2026-12-17T18:20:00Z",
+            "platform": "2"
+          },
+          "leg2": {
+            "train_id": "12002",
+            "train_name": "Bhopal Shatabdi",
+            "interchange": "NDLS",
+            "destination": "Agra Cantt (AGC)",
+            "scheduled_departure": "2026-12-17T18:40:00Z",
+            "platform": "6"
+          }
+        }
+      ],
+      "connecting_services": [
+        {
+          "train_id": "12002",
+          "train_name": "Bhopal Shatabdi",
+          "destination": "Agra Cantt (AGC)",
+          "departure_time": "2026-12-17T18:40:00Z",
+          "arrival_time": "2026-12-17T20:30:00Z",
+          "platform": "6"
+        },
+        {
+          "train_id": "12050",
+          "train_name": "Gatimaan Express",
+          "destination": "Agra Cantt (AGC)",
+          "departure_time": "2026-12-17T19:02:00Z",
+          "arrival_time": "2026-12-17T20:40:00Z",
+          "platform": "6"
+        },
+        {
+          "train_id": "12280",
+          "train_name": "Taj Express",
+          "destination": "Agra Cantt (AGC)",
+          "departure_time": "2026-12-17T19:30:00Z",
+          "arrival_time": "2026-12-17T21:45:00Z",
+          "platform": "4"
+        }
+      ]
+    }
+  ]
+}
