@@ -175,13 +175,51 @@ _DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
 def extract_station_code(raw: str) -> str:
-    """Extract clean uppercase station code from inputs like 'Kanpur Central (CNB)' or 'cnb'."""
+    """Extract clean uppercase station code from inputs like 'Kanpur Central (CNB)', 'Kanpur Central', or 'cnb'."""
     s = (raw or "").strip()
+    if not s:
+        return ""
     if "(" in s and ")" in s:
         inside = s.split("(")[-1].split(")")[0].strip()
         if 2 <= len(inside) <= 6:
             return inside.upper()
-    return s.split()[0].upper() if s else ""
+    upper = s.upper()
+    # Direct exact code match in known stations
+    for st in INDIAN_STATIONS:
+        if st["code"].upper() == upper:
+            return st["code"].upper()
+    # Resolve full/partial station name (e.g. 'Kanpur Central' -> 'CNB', 'Prayagraj Junction' -> 'PRYJ')
+    low = s.lower()
+    for st in INDIAN_STATIONS:
+        name_l = st["name"].lower()
+        if low == name_l or low == st.get("hi", "").lower():
+            return st["code"].upper()
+    if len(s.split()) > 1:
+        for st in INDIAN_STATIONS:
+            if low in st["name"].lower() or st["name"].lower() in low:
+                return st["code"].upper()
+    return s.split()[0].upper()
+
+
+def _stop_code(stop: dict[str, Any]) -> str:
+    """Read station code from heterogeneous railway API stop dicts."""
+    for key in ("code", "stationCode", "station_code", "stnCode", "station"):
+        val = stop.get(key)
+        if val and isinstance(val, str):
+            return extract_station_code(val)
+    return ""
+
+
+def _stop_time(stop: dict[str, Any], kind: str) -> str:
+    """Read 'arrival' or 'departure' HH:MM string from heterogeneous railway API stop dicts."""
+    keys = ("arrival", "arrivalTime", "arr", "scheduledArrival") if kind == "arrival" else ("departure", "departureTime", "dep", "scheduledDeparture")
+    for key in keys:
+        val = stop.get(key)
+        if val:
+            text = str(val).strip()
+            if ":" in text:
+                return text[:5]
+    return ""
 
 
 def search_stations(query: str = "", limit: int = 12) -> list[dict[str, str]]:
@@ -479,14 +517,22 @@ def lookup_trains(query: str = "", limit: int = 10) -> list[dict[str, Any]]:
     return results[:limit]
 
 
-def fetch_irctc_train_detail(train_no: str, timeout_sec: float = 6.0) -> Optional[dict[str, Any]]:
-    """Fetch full train route & exact intermediate stop timings from irctc.dev GET /api/v1/trains/{trainNo}."""
+def fetch_irctc_train_detail(train_no: str, timeout_sec: float = 10.0, use_cache: bool = True) -> Optional[dict[str, Any]]:
+    """Fetch full train route & exact intermediate stop timings from irctc.dev GET /api/v1/trains/{trainNo}.
+
+    Caches valid responses for 10 minutes and retries once on transient timeout/5xx/429.
+    """
     api_key = os.getenv("IRCTC_API_KEY", "").strip()
     if not api_key:
         return None
     clean_no = "".join(ch for ch in str(train_no) if ch.isdigit()) or str(train_no).strip()
     if not clean_no:
         return None
+    cache_key = f"trdetail:{clean_no}"
+    if use_cache:
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            return cached
     base_url = os.getenv("IRCTC_API_BASE", "https://api.irctc.dev").rstrip("/")
     url = f"{base_url}/api/v1/trains/{urllib.parse.quote(clean_no)}"
     req = urllib.request.Request(
@@ -498,14 +544,24 @@ def fetch_irctc_train_detail(train_no: str, timeout_sec: float = 6.0) -> Optiona
             "User-Agent": "FogMode/1.0",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        data = payload.get("data") if isinstance(payload, dict) else None
-        if isinstance(data, dict) and data.get("stations"):
-            return data
-    except Exception:
-        return None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if isinstance(data, dict) and data.get("stations"):
+                if use_cache:
+                    _cache_set(cache_key, data, 600.0)
+                return data
+            return None
+        except urllib.error.HTTPError as exc:
+            if 400 <= exc.code < 500 and exc.code != 429:
+                return None
+            if attempt == 1:
+                return None
+        except Exception:
+            if attempt == 1:
+                return None
     return None
 
 
@@ -542,8 +598,8 @@ def _compute_stops_with_day_offsets(stops: list[dict[str, Any]]) -> list[dict[st
             except (TypeError, ValueError):
                 explicit_day = None
 
-        arr_str = str(s.get("arrival") or "").strip()[:5]
-        dep_str = str(s.get("departure") or "").strip()[:5]
+        arr_str = _stop_time(s, "arrival")
+        dep_str = _stop_time(s, "departure")
         arr_mins = _hhmm_to_mins(arr_str)
         dep_mins = _hhmm_to_mins(dep_str)
 
@@ -614,15 +670,15 @@ def get_train_schedule(
         detail = fetch_irctc_train_detail(clean_no)
         if detail:
             stops = _compute_stops_with_day_offsets(detail.get("stations") or [])
-            from_stop = next((s for s in stops if str(s.get("code", "")).strip().upper() == from_code), None) if from_code else None
-            to_stop = next((s for s in stops if str(s.get("code", "")).strip().upper() == to_code), None) if to_code else None
+            from_stop = next((s for s in stops if _stop_code(s) == from_code), None) if from_code else None
+            to_stop = next((s for s in stops if _stop_code(s) == to_code), None) if to_code else None
             first_stop = stops[0] if stops else {}
             last_stop = stops[-1] if stops else {}
 
             dep_src = from_stop or first_stop
             arr_src = to_stop or last_stop
-            dep_ist = str(dep_src.get("departure") or dep_src.get("arrival") or "00:00")[:5]
-            arr_ist = str(arr_src.get("arrival") or arr_src.get("departure") or "00:00")[:5]
+            dep_ist = _stop_time(dep_src, "departure") or _stop_time(dep_src, "arrival") or "00:00"
+            arr_ist = _stop_time(arr_src, "arrival") or _stop_time(arr_src, "departure") or "00:00"
 
             dep_origin_offset = int(dep_src.get("_dep_day_offset", 0))
             arr_origin_offset = int(arr_src.get("_arr_day_offset", 0))
@@ -660,10 +716,10 @@ def get_train_schedule(
                 "train": {
                     "train_no": str(detail.get("trainNo") or clean_no),
                     "train_name": str(detail.get("trainName") or f"Train {clean_no}"),
-                    "from_station": str(dep_src.get("code") or detail.get("originCode") or ""),
-                    "to_station": str(arr_src.get("code") or detail.get("destinationCode") or ""),
-                    "origin_station": str(detail.get("originCode") or first_stop.get("code") or ""),
-                    "destination_station": str(detail.get("destinationCode") or last_stop.get("code") or ""),
+                    "from_station": _stop_code(dep_src) or str(detail.get("originCode") or ""),
+                    "to_station": _stop_code(arr_src) or str(detail.get("destinationCode") or ""),
+                    "origin_station": str(detail.get("originCode") or _stop_code(first_stop)),
+                    "destination_station": str(detail.get("destinationCode") or _stop_code(last_stop)),
                     "departure_ist": dep_ist,
                     "arrival_ist": arr_ist,
                     "departure_utc": ist_hhmm_to_utc(travel_date_str, dep_ist, dep_offset).isoformat(),
@@ -679,11 +735,12 @@ def get_train_schedule(
                     "stops": [
                         {
                             "seq": s.get("seq"),
-                            "code": s.get("code"),
-                            "name": s.get("name"),
-                            "arrival": s.get("arrival") or "",
-                            "departure": s.get("departure") or "",
+                            "code": _stop_code(s),
+                            "name": s.get("name") or s.get("stationName") or "",
+                            "arrival": _stop_time(s, "arrival"),
+                            "departure": _stop_time(s, "departure"),
                             "day_offset": s.get("_arr_day_offset", 0),
+                            "dep_day_offset": s.get("_dep_day_offset", 0),
                         }
                         for s in stops
                     ],
@@ -704,14 +761,30 @@ def get_train_schedule(
     # 2. Check built-in catalog
     for tr in POPULAR_TRAINS:
         if tr["trainNo"] == clean_no:
-            runs = train_runs_on_date(tr["runningDays"], travel_date_str)
-            dep_utc = ist_hhmm_to_utc(travel_date_str, tr["departure"], tr["fromStationDayOffset"])
-            arr_utc = ist_hhmm_to_utc(travel_date_str, tr["arrival"], tr["toStationDayOffset"])
             from_matched = (not from_code) or (tr["from"].upper() == from_code)
             to_matched = (not to_code) or (tr["to"].upper() == to_code)
+            ref_origin_offset = 0
+            dep_offset = tr["fromStationDayOffset"]
+            arr_offset = tr["toStationDayOffset"]
+            if from_code and tr["from"].upper() == from_code:
+                ref_origin_offset = tr["fromStationDayOffset"]
+                dep_offset = 0
+                arr_offset = max(0, tr["toStationDayOffset"] - tr["fromStationDayOffset"])
+            elif to_code and tr["to"].upper() == to_code:
+                ref_origin_offset = tr["toStationDayOffset"]
+                dep_offset = tr["fromStationDayOffset"] - tr["toStationDayOffset"]
+                arr_offset = 0
+            origin_departure_date = _shift_date_str(travel_date_str, -ref_origin_offset)
+            runs = train_runs_on_date(tr["runningDays"], origin_departure_date)
+            runs_at_origin = train_runs_on_date(tr["runningDays"], travel_date_str)
+            dep_utc = ist_hhmm_to_utc(travel_date_str, tr["departure"], dep_offset)
+            arr_utc = ist_hhmm_to_utc(travel_date_str, tr["arrival"], arr_offset)
             return {
                 "found": True,
                 "runs_on_date": runs,
+                "runs_at_origin_on_date": runs_at_origin,
+                "origin_departure_date": origin_departure_date,
+                "station_day_offset_from_origin": ref_origin_offset,
                 "train": {
                     "train_no": tr["trainNo"],
                     "train_name": tr["trainName"],
@@ -721,8 +794,8 @@ def get_train_schedule(
                     "arrival_ist": tr["arrival"],
                     "departure_utc": dep_utc.isoformat(),
                     "arrival_utc": arr_utc.isoformat(),
-                    "from_day_offset": tr["fromStationDayOffset"],
-                    "to_day_offset": tr["toStationDayOffset"],
+                    "from_day_offset": dep_offset,
+                    "to_day_offset": arr_offset,
                     "from_station_matched": from_matched,
                     "to_station_matched": to_matched,
                     "is_live": False,
@@ -762,15 +835,15 @@ def find_backup_trains(
     source = api_res.get("source", "offline_catalog")
 
     # 2. If API returned nothing (e.g. no key), check built-in catalog matching route
-    dates_to_check = [travel_date_str]
     try:
-        base_d = date.fromisoformat(travel_date_str[:10])
-        next_d_str = (base_d + timedelta(days=1)).isoformat()
-        ist_hour = after_utc.astimezone(IST).hour
-        if ist_hour >= 16:
-            dates_to_check.append(next_d_str)
+        base_d = date.fromisoformat(str(travel_date_str)[:10])
     except ValueError:
-        pass
+        base_d = after_utc.astimezone(IST).date()
+        travel_date_str = base_d.isoformat()
+    dates_to_check = [travel_date_str]
+    next_d_str = (base_d + timedelta(days=1)).isoformat()
+    if after_utc.astimezone(IST).hour >= 16:
+        dates_to_check.append(next_d_str)
 
     if not candidates:
         for d_str in dates_to_check:
@@ -803,7 +876,9 @@ def find_backup_trains(
     seen_keys: set[tuple[str, str]] = set()
     backups: list[dict[str, Any]] = []
     for c in candidates:
-        if exclude_train_no and c["train_no"] == str(exclude_train_no).strip():
+        if c.get("is_cancelled") or c.get("cancelled"):
+            continue
+        if exclude_train_no and str(c.get("train_no", "")).strip() == str(exclude_train_no).strip():
             continue
         dep_utc_str = c.get("departure_utc")
         if not dep_utc_str:
@@ -812,7 +887,10 @@ def find_backup_trains(
         if dedupe_key in seen_keys:
             continue
         seen_keys.add(dedupe_key)
-        dep_dt = datetime.fromisoformat(dep_utc_str)
+        try:
+            dep_dt = datetime.fromisoformat(str(dep_utc_str).replace("Z", "+00:00"))
+        except ValueError:
+            continue
         if dep_dt.tzinfo is None:
             dep_dt = dep_dt.replace(tzinfo=timezone.utc)
         wait_min = int(round((dep_dt - after_utc).total_seconds() / 60.0))
@@ -829,23 +907,8 @@ def find_backup_trains(
 
 # ---------------------------------------------------------------------------
 # Extended Live irctc.dev Helpers (Station Board, Cancelled, Full Search)
+# Uses the single thread-safe _TIMETABLE_CACHE / _cache_get / _cache_set above.
 # ---------------------------------------------------------------------------
-_EXTRA_CACHE: dict[str, tuple[float, Any]] = {}
-
-
-def _cache_get(key: str) -> Any:
-    import time
-
-    item = _EXTRA_CACHE.get(key)
-    if item and time.monotonic() < item[0]:
-        return item[1]
-    return None
-
-
-def _cache_set(key: str, value: Any, ttl_sec: float) -> None:
-    import time
-
-    _EXTRA_CACHE[key] = (time.monotonic() + ttl_sec, value)
 
 
 def _irctc_get_json(path_with_query: str, timeout_sec: float = 6.0) -> Optional[dict[str, Any]]:

@@ -77,6 +77,10 @@ class SlidingWindowRateLimiter:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            if len(self._hits) > 1000:
+                stale_keys = [k for k, dq in self._hits.items() if not dq or dq[-1] < cutoff]
+                for k in stale_keys:
+                    self._hits.pop(k, None)
             q = self._hits[key]
             while q and q[0] < cutoff:
                 q.popleft()

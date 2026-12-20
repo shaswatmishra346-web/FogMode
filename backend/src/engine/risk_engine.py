@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -106,8 +106,7 @@ def evaluate_trip(
     live_enroute_next_day = (
         not impossible_connection
         and telemetry.is_live_data
-        and now > leg1_sched_arr + timedelta(minutes=30)
-        and telemetry.leg1_reported_delay_min < 30.0
+        and now > predicted_arr1 + timedelta(minutes=30)
         and leg2_sched_dep > now
         and (leg1_sched_arr + timedelta(days=1)) > leg2_sched_dep
     )
@@ -304,7 +303,7 @@ def evaluate_trip(
             should_alert = False
             remaining_cd = max(
                 1.0,
-                settings.ALERT_COOLDOWN_MIN - (now - trip.last_alert_at).total_seconds() / 60.0,
+                settings.ALERT_COOLDOWN_MIN - (now - _ensure_utc(trip.last_alert_at)).total_seconds() / 60.0,
             )
             suppression_reason = (
                 f"Alert cooldown active ({remaining_cd:.0f}m remaining); passenger already alerted "
@@ -360,15 +359,20 @@ def evaluate_trip(
                 f"switch immediately to Train {next_services[0].train_id} ({next_services[0].train_name}) on Plat {next_services[0].platform or 'TBD'}."
             )
 
-    # Stay vs Switch expected-arrival comparison (Feature 4.2)
+    # Stay vs Switch expected-arrival comparison (Feature 4.2) — keep consistent with impossible_connection
+    mc_for_svs = (
+        replace(mc, make_probability_pct=0.0, miss_probability=1.0, status_color="RED", simulated_slacks=(-180.0,))
+        if impossible_connection
+        else mc
+    )
     stay_vs_switch, recommended_action, recommended_action_reason = compare_stay_vs_switch(
-        mc=mc,
-        leg2_scheduled_departure=trip.leg2.scheduled_departure,
+        mc=mc_for_svs,
+        leg2_scheduled_departure=leg2_sched_dep,
         leg2_delay_min=telemetry.leg2_reported_delay_min,
-        leg2_cancelled=telemetry.leg2_cancelled,
+        leg2_cancelled=telemetry.leg2_cancelled or impossible_connection,
         next_services=next_services,
         plan_b=plan_b_obj,
-        minutes_to_decide=deadline.minutes_to_decide,
+        minutes_to_decide=None if impossible_connection else deadline.minutes_to_decide,
         risk_state=new_state,
     )
 

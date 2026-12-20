@@ -35,8 +35,39 @@ from engine.transfer_time import load_stations_data
 from engine.uncertainty import fuse_telemetry_sources
 from feeds.simulator import SCENARIOS_META
 from feeds.timetable_service import search_stations
-from handlers.alert_dispatcher import format_alert_message
+from handlers.alert_dispatcher import dispatch_alert_detail, format_alert_message
+from handlers.history_collector import collect_live_history_samples
 from handlers.trip_evaluator import build_eventbridge_detail, emit_risk_changed_event, evaluate_single_trip
+from feeds.live_rail_provider import LiveRailFeedProvider, fetch_live_train_status
+from feeds.timetable_service import (
+    IST,
+    fetch_cancelled_trains,
+    fetch_live_station_board,
+    find_backup_trains,
+    get_train_schedule,
+    lookup_trains,
+)
+from feeds.weather_service import get_station_fog_weather
+
+
+def _find_static_file(filename: str) -> Path | None:
+    """Locate static HTML files both inside Lambda (backend/src/static) and local repo (backend/static)."""
+    src_path = Path(SRC_DIR)
+    for candidate in (src_path / "static" / filename, src_path.parent / "static" / filename):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _html_response(status_code: int, html: str) -> dict[str, Any]:
+    return {
+        "statusCode": status_code,
+        "headers": {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-cache",
+        },
+        "body": html,
+    }
 
 
 CORS_HEADERS = {
@@ -451,12 +482,35 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
     """AWS Lambda HTTP API v2.0 entrypoint."""
     http = event.get("requestContext", {}).get("http", {})
     method = http.get("method") or event.get("httpMethod", "GET")
-    path = http.get("path") or event.get("rawPath") or event.get("path", "/")
+    raw_path = http.get("path") or event.get("rawPath") or event.get("path", "/")
+    path = raw_path
     if path.startswith("/api/"):
         path = path[4:]
 
     if method == "OPTIONS":
         return _json_response(200, {"ok": True})
+
+    if method == "GET" and raw_path == "/favicon.ico":
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            '<rect width="32" height="32" rx="8" fill="#1D4ED8"/>'
+            '<rect x="7" y="6" width="18" height="17" rx="3" fill="none" stroke="#fff" stroke-width="2.2"/>'
+            '<path d="M7 14h18M16 6v8M11 24l-2 3M21 24l2 3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'
+            '</svg>'
+        )
+        return {"statusCode": 200, "headers": {"Content-Type": "image/svg+xml"}, "body": svg}
+
+    # Serve full Passenger App & Judge Diagnostics UI directly from AWS API Gateway + Lambda
+    if method == "GET" and not raw_path.startswith("/api/"):
+        clean_raw = raw_path.rstrip("/") or "/"
+        if clean_raw == "/" or (clean_raw.startswith("/trip/") and len(clean_raw.split("/")) == 3):
+            html_file = _find_static_file("index.html")
+            if html_file:
+                return _html_response(200, html_file.read_text(encoding="utf-8"))
+        if clean_raw == "/advanced":
+            html_file = _find_static_file("advanced.html") or _find_static_file("index.html")
+            if html_file:
+                return _html_response(200, html_file.read_text(encoding="utf-8"))
 
     raw_body = event.get("body") or "{}"
     try:
@@ -483,6 +537,103 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             qs = event.get("queryStringParameters") or {}
             return _json_response(200, get_stations_payload(q=qs.get("q")))
 
+        if method == "GET" and path.rstrip("/") == "/weather/fog":
+            qs = event.get("queryStringParameters") or {}
+            return _json_response(200, get_station_fog_weather(qs.get("station", "CNB")))
+
+        if method == "GET" and path.rstrip("/") == "/trains/cancelled":
+            qs = event.get("queryStringParameters") or {}
+            try:
+                lim = max(1, min(150, int(qs.get("limit", 50))))
+            except (TypeError, ValueError):
+                lim = 50
+            return _json_response(200, fetch_cancelled_trains(query=qs.get("q"), limit=lim))
+
+        if method == "GET" and path.rstrip("/") == "/trains/lookup":
+            qs = event.get("queryStringParameters") or {}
+            q = qs.get("q", "")
+            return _json_response(200, {"query": q, "trains": lookup_trains(q, limit=10)})
+
+        if method == "GET" and path.rstrip("/") == "/backups":
+            qs = event.get("queryStringParameters") or {}
+            from_st = qs.get("from", "")
+            to_st = qs.get("to", "")
+            travel_date = qs.get("date") or datetime.now(IST).strftime("%Y-%m-%d")
+            after_raw = qs.get("after")
+            exclude = qs.get("exclude")
+            after_dt = datetime.now(timezone.utc)
+            if after_raw:
+                if "T" in after_raw:
+                    after_dt = datetime.fromisoformat(after_raw.replace("Z", "+00:00"))
+                elif ":" in after_raw:
+                    from feeds.timetable_service import ist_hhmm_to_utc
+
+                    after_dt = ist_hhmm_to_utc(travel_date, after_raw)
+            return _json_response(
+                200,
+                find_backup_trains(from_st, to_st, travel_date, after_dt, exclude_train_no=exclude),
+            )
+
+        if method == "POST" and path.rstrip("/") == "/history/collect":
+            return _json_response(200, collect_live_history_samples(repo=get_repository()))
+
+        if method == "POST" and path.rstrip("/") == "/alerts/test":
+            now = datetime.now(timezone.utc)
+            b = body_dict or {}
+            channel = str(b.get("channel", "email"))
+            twilio_ready = bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN"))
+            if channel == "whatsapp" and twilio_ready and not (b.get("api_key") or os.getenv("CALLMEBOT_API_KEY")):
+                channel = "twilio_whatsapp"
+            elif channel == "sms" and twilio_ready:
+                channel = "twilio_sms"
+            detail = {
+                "trip_id": "test",
+                "alert_type": "AT_RISK",
+                "evaluated_at": now.isoformat(),
+                "miss_probability": 0.72,
+                "expected_slack_min": -3.5,
+                "transfer_min": 7.0,
+                "staleness_min": 2.0,
+                "freshness": "LIVE",
+                "decision_deadline_message": "Test alert: your connection alert channel is working.",
+                "decision_deadline_message_hi": "टेस्ट अलर्ट: आपका कनेक्शन अलर्ट चैनल काम कर रहा है।",
+                "recommended_action": "STAY",
+                "explanation": f"Test alert for Train {b.get('leg1_train_id', '12180')} -> Train {b.get('leg2_train_id', '12380')}.",
+                "leg1": {"train_id": b.get("leg1_train_id", "12180"), "interchange": b.get("interchange", "CNB"), "platform": None},
+                "leg2": {"train_id": b.get("leg2_train_id", "12380"), "destination": b.get("destination", "LKO"), "platform": None},
+                "next_services": [],
+                "notification": {
+                    "channel": channel,
+                    "target": b.get("target", ""),
+                    "api_key": b.get("api_key"),
+                    "language": b.get("language", "en"),
+                },
+            }
+            record = dispatch_alert_detail(detail)
+            sent_real = record.delivery_status in (
+                "WHATSAPP_DELIVERED",
+                "TWILIO_DELIVERED",
+                "TWILIO_TEMPLATE_DELIVERED",
+                "AWS_SNS_DELIVERED",
+                "SMTP_EMAIL_DELIVERED",
+            )
+            return _json_response(
+                200,
+                {
+                    "sent": sent_real,
+                    "delivery_status": record.delivery_status,
+                    "channel": record.channel,
+                    "reason": (
+                        f"Delivered via {record.channel} ({record.delivery_status})."
+                        if sent_real
+                        else f"Alert delivery not active for {record.channel} ({record.delivery_status}). Confirm SNS email subscription or configure Twilio/SMTP env vars."
+                    ),
+                    "subject": record.subject,
+                    "body": record.body,
+                    "alert_id": record.alert_id,
+                },
+            )
+
         if method == "GET" and path.rstrip("/") == "/metrics":
             return _json_response(200, get_metrics_payload())
 
@@ -507,6 +658,37 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             return _json_response(201, create_trip_action(req))
 
         parts = [p for p in path.strip("/").split("/") if p]
+        if len(parts) == 3 and parts[0] == "live" and parts[1] == "station" and method == "GET":
+            qs = event.get("queryStringParameters") or {}
+            try:
+                hrs = max(1, min(8, int(qs.get("hours", 2))))
+            except (TypeError, ValueError):
+                hrs = 2
+            return _json_response(200, fetch_live_station_board(parts[2], hours=hrs, to_station=qs.get("to")))
+
+        if len(parts) == 3 and parts[0] == "trains" and parts[2] == "schedule" and method == "GET":
+            qs = event.get("queryStringParameters") or {}
+            travel_date = qs.get("date") or datetime.now(IST).strftime("%Y-%m-%d")
+            return _json_response(
+                200,
+                get_train_schedule(parts[1], travel_date, from_station=qs.get("from"), to_station=qs.get("to")),
+            )
+
+        if len(parts) == 3 and parts[0] == "irctc" and parts[1] == "live" and method == "GET":
+            qs = event.get("queryStringParameters") or {}
+            if not LiveRailFeedProvider.is_configured():
+                return _json_response(
+                    200,
+                    {"configured": False, "mode": "TIMETABLE_ONLY", "message": "No live railway API key configured."},
+                )
+            snap = fetch_live_train_status(parts[2], travel_date=qs.get("date"))
+            if snap:
+                return _json_response(200, {"configured": True, "mode": "LIVE_DATA", "data": snap})
+            return _json_response(
+                200,
+                {"configured": True, "mode": "TIMETABLE_ONLY", "message": "Live running status temporarily unavailable."},
+            )
+
         if len(parts) >= 2 and parts[0] == "trips":
             trip_id = parts[1]
             if len(parts) == 2 and method == "GET":
@@ -539,6 +721,39 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
                 lang = (body_dict or {}).get("language")
                 res = preview_trip_alert_action(trip_id, language=lang)
                 return _json_response(200, res) if res else _json_response(404, {"error": "Trip not found"})
+            if len(parts) == 3 and parts[2] == "send-whatsapp" and method == "POST":
+                from common.security import validate_phone
+
+                b = body_dict or {}
+                ok, norm_phone = validate_phone(str(b.get("phone") or ""))
+                if not ok:
+                    return _json_response(422, {"error": norm_phone})
+                detail_obj = get_trip_action(trip_id)
+                if not detail_obj or not detail_obj.latest_assessment:
+                    return _json_response(404, {"error": "Trip or assessment not found"})
+                latest = detail_obj.latest_assessment
+                alert_type = "RECOVERY" if latest.risk_state == "SAFE" else ("MISSED" if latest.risk_state == "MISSED" else "AT_RISK")
+                eb_detail = build_eventbridge_detail(alert_type, detail_obj.trip, latest)
+                twilio_ready = bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN"))
+                eb_detail["notification"] = {
+                    "channel": "twilio_whatsapp" if twilio_ready else "whatsapp",
+                    "target": norm_phone,
+                    "language": b.get("language") if b.get("language") in ("en", "hi") else (detail_obj.trip.notification.language or "en"),
+                }
+                eb_detail.pop("idempotency_key", None)
+                rec = dispatch_alert_detail(eb_detail)
+                sent_real = rec.delivery_status in ("WHATSAPP_DELIVERED", "TWILIO_DELIVERED", "TWILIO_TEMPLATE_DELIVERED")
+                return _json_response(
+                    200,
+                    {
+                        "sent": sent_real,
+                        "delivery_status": rec.delivery_status,
+                        "channel": rec.channel,
+                        "subject": rec.subject,
+                        "body": rec.body,
+                        "alert_id": rec.alert_id,
+                    },
+                )
             if len(parts) == 3 and parts[2] == "inject" and method == "POST":
                 inj_req = InjectOverrideRequest.model_validate(body_dict or {})
                 detail = inject_override_action(trip_id, inj_req)

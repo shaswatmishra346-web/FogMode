@@ -411,6 +411,49 @@ class TestPassengerApp(unittest.TestCase):
                 self.assertEqual(s2_mon["origin_departure_date"], "2026-12-20")
                 self.assertEqual(s2_mon["train"]["departure_ist"], "03:55")
 
+    def test_station_name_without_parens_and_alt_api_keys_12183_cnb(self):
+        from unittest.mock import patch
+        from feeds.timetable_service import extract_station_code, get_train_schedule
+
+        self.assertEqual(extract_station_code("Kanpur Central"), "CNB")
+        self.assertEqual(extract_station_code("New Delhi"), "NDLS")
+        self.assertEqual(extract_station_code("cnb"), "CNB")
+
+        # Heterogeneous API response keys: stationCode / arrivalTime / departureTime
+        detail_alt = {
+            "trainNo": "12183",
+            "trainName": "BPL MBDP SF EXP",
+            "originCode": "BPL",
+            "destinationCode": "MBDP",
+            "runningDays": ["Tue", "Fri", "Sun"],
+            "stations": [
+                {"seq": 1, "stationCode": "BPL", "stationName": "Bhopal", "arrivalTime": "", "departureTime": "19:15", "day": 1},
+                {"seq": 6, "stationCode": "ORAI", "stationName": "Orai", "arrivalTime": "03:50", "departureTime": "03:55", "day": 2},
+                {"seq": 7, "stationCode": "CNB", "stationName": "Kanpur Central", "arrivalTime": "05:25", "departureTime": "05:30", "day": 2},
+                {"seq": 8, "stationCode": "MBDP", "stationName": "Pratapgarh", "arrivalTime": "09:10", "departureTime": "", "day": 2},
+            ],
+        }
+        with patch.dict(os.environ, {"IRCTC_API_KEY": "test-key"}, clear=False):
+            with patch("feeds.timetable_service.fetch_irctc_train_detail", return_value=detail_alt):
+                res = get_train_schedule("12183", "2026-12-20", from_station="Kanpur Central", to_station="MBDP")
+                self.assertEqual(res["train"]["from_station"], "CNB")
+                self.assertEqual(res["train"]["departure_ist"], "05:30")
+                self.assertTrue(res["train"]["from_station_matched"])
+                self.assertEqual(res["origin_departure_date"], "2026-12-19")
+                self.assertFalse(res["runs_on_date"])  # Sat 2026-12-19 not in [Tue, Fri, Sun]
+
+                res_miss = get_train_schedule("12183", "2026-12-20", from_station="INDB", to_station="MBDP")
+                self.assertFalse(res_miss["train"]["from_station_matched"])
+
+        # Built-in catalog fallback validates arrival day offset at destination (12301 Sun 20-12-2026 -> Sat 19-12-2026 HWH)
+        with patch.dict(os.environ, {"IRCTC_API_KEY": ""}, clear=False):
+            cat_sun = get_train_schedule("12301", "2026-12-20", to_station="New Delhi")
+            self.assertTrue(cat_sun["runs_on_date"])
+            self.assertEqual(cat_sun["origin_departure_date"], "2026-12-19")
+            cat_mon = get_train_schedule("12301", "2026-12-21", to_station="New Delhi")
+            self.assertFalse(cat_mon["runs_on_date"])
+            self.assertEqual(cat_mon["origin_departure_date"], "2026-12-20")
+
     def test_fog_visibility_classifier(self):
         from feeds.weather_service import classify_fog
 

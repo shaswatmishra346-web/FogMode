@@ -243,20 +243,20 @@ def configure_live_api(req: LiveApiConfigRequest, request: Request):
 
 @app.get("/irctc/live/{train_no}")
 @app.get("/api/irctc/live/{train_no}")
-def irctc_live_status(train_no: str):
+def irctc_live_status(train_no: str, date: Optional[str] = Query(default=None)):
     if not LiveRailFeedProvider.is_configured():
         return {
             "configured": False,
             "mode": "TIMETABLE_ONLY",
             "message": "No live railway API key is configured on the server (.env).",
         }
-    snap = fetch_live_train_status(train_no)
+    snap = fetch_live_train_status(train_no, travel_date=date)
     if snap:
         return {"configured": True, "mode": "LIVE_DATA", "data": snap}
     return {
         "configured": True,
         "mode": "TIMETABLE_ONLY",
-        "message": "Live running status is unavailable from the configured endpoint. Run tools/find_live_endpoint.py to verify IRCTC_LIVE_PATH.",
+        "message": "Live running status is temporarily unavailable from the configured provider for this train/date. Please retry in a moment.",
     }
 
 
@@ -389,9 +389,13 @@ def get_trip(trip_id: str):
 @app.patch("/api/trips/{trip_id}")
 def patch_trip(trip_id: str, req: UpdateTripRequest, request: Request):
     _check_rate_limit(request, "patch_trip", max_requests=30, window_sec=60.0)
+    existing = get_trip_action(trip_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Trip not found")
     if req.notification_channel or req.notification_target or req.notification_email or req.family_contact:
+        effective_channel = req.notification_channel or existing.trip.notification.channel
         _validate_trip_notification(
-            req.notification_channel or "whatsapp",
+            effective_channel,
             req.notification_target or "",
             req.notification_email,
             req.family_contact,

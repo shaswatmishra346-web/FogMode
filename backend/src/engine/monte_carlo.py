@@ -370,6 +370,12 @@ def compare_stay_vs_switch(
             f"Plan A drops to {mc.make_probability_pct:.0f}% (worst-case {plan_a['p90_arrival_ist']}); "
             f"switching gives {plan_b_block['probability_pct']:.0f}% chance home by {plan_b_block['expected_arrival_ist']}."
         )
+    elif leg2_cancelled or risk_state == "MISSED" or mc.make_probability_pct <= 0.0:
+        action = "GET_OFF_HERE"
+        reason = (
+            "Connection cannot be caught and no direct backup train is available in the next 3 hours. "
+            "Check station enquiry / bus corridor and file IRCTC Linked-PNR TDR within 3h of arrival."
+        )
     else:
         action = "STAY"
         reason = (

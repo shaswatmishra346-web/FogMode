@@ -173,11 +173,59 @@ class TestHackathonWinningFixes(unittest.TestCase):
                 r_denied = client.post("/config/live-api", json={"irctc_api_key": "secret"})
                 self.assertEqual(r_denied.status_code, 403)
 
+    def test_lambda_serves_ui_and_passenger_api_routes(self):
+        r_home = api_lambda_handler({"requestContext": {"http": {"method": "GET", "path": "/"}}})
+        self.assertEqual(r_home["statusCode"], 200)
+        self.assertIn("text/html", r_home["headers"]["Content-Type"])
+        self.assertIn("Fog Mode", r_home["body"])
+
+        r_trip = api_lambda_handler({"requestContext": {"http": {"method": "GET", "path": "/trip/demo-token-123"}}})
+        self.assertEqual(r_trip["statusCode"], 200)
+        self.assertIn("text/html", r_trip["headers"]["Content-Type"])
+
+        r_adv = api_lambda_handler({"requestContext": {"http": {"method": "GET", "path": "/advanced"}}})
+        self.assertEqual(r_adv["statusCode"], 200)
+        self.assertIn("DEMO / TECHNICAL VIEW", r_adv["body"])
+
+        r_lookup = api_lambda_handler(
+            {
+                "requestContext": {"http": {"method": "GET", "path": "/api/trains/lookup"}},
+                "queryStringParameters": {"q": "12004"},
+            }
+        )
+        self.assertEqual(r_lookup["statusCode"], 200)
+        self.assertEqual(json.loads(r_lookup["body"])["trains"][0]["trainNo"], "12004")
+
+        r_sch = api_lambda_handler(
+            {
+                "requestContext": {"http": {"method": "GET", "path": "/api/trains/12004/schedule"}},
+                "queryStringParameters": {"date": "2026-12-18"},
+            }
+        )
+        self.assertEqual(r_sch["statusCode"], 200)
+        self.assertTrue(json.loads(r_sch["body"])["found"])
+
+        r_bk = api_lambda_handler(
+            {
+                "requestContext": {"http": {"method": "GET", "path": "/api/backups"}},
+                "queryStringParameters": {"from": "CNB", "to": "LKO", "date": "2026-12-18", "after": "17:00"},
+            }
+        )
+        self.assertEqual(r_bk["statusCode"], 200)
+        self.assertIn("backups", json.loads(r_bk["body"]))
+
     def test_template_and_ui_consistency(self):
         template_text = (PROJECT_ROOT / "template.yaml").read_text(encoding="utf-8")
         self.assertIn("- PATCH", template_text)
-        self.assertIn("UpdateTrip:", template_text)
-        self.assertIn("GetHealth:", template_text)
+        has_catch_all = "Path: $default" in template_text and "Method: ANY" in template_text
+        self.assertTrue(has_catch_all or ("UpdateTrip:" in template_text and "GetHealth:" in template_text))
+        self.assertIn("PassengerAppUrl:", template_text)
+        self.assertIn("JudgeDemoUrl:", template_text)
+        self.assertIn("StepFunctionsExecutionPolicy:", template_text)
+        self.assertIn("SNSPublishMessagePolicy:", template_text)
+        api_handler_text = (BACKEND_DIR / "src" / "handlers" / "api_handler.py").read_text(encoding="utf-8")
+        self.assertIn('"/health"', api_handler_text)
+        self.assertIn('method == "PATCH"', api_handler_text)
         self.assertIn("FalseAlarmsSuppressed", template_text)
 
         index_html = (BACKEND_DIR / "static" / "index.html").read_text(encoding="utf-8")

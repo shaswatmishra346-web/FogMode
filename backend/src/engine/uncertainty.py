@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from common.models import FreshnessLevel, SourceConfidence
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 SIGMA_BASE_MAP: dict[SourceConfidence, float] = {
@@ -62,11 +68,13 @@ def fuse_telemetry_sources(sources: list[dict[str, Any]], now: datetime) -> Fuse
     delays: list[float] = []
     stalenesses: list[float] = []
 
+    now = _ensure_utc(now)
     for src in sources:
         delay = float(src["delay_min"])
         updated_at = src["last_updated_at"]
         if isinstance(updated_at, str):
             updated_at = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+        updated_at = _ensure_utc(updated_at)
         stale = max(0.0, (now - updated_at).total_seconds() / 60.0)
         conf: SourceConfidence = src.get("confidence", "MEDIUM")
         sigma = SIGMA_BASE_MAP.get(conf, 2.0) + 0.35 * math.sqrt(stale)
@@ -106,7 +114,7 @@ def compute_arrival_uncertainty(
     source_disagreement_min: float = 0.0,
 ) -> UncertaintyResult:
     """Project delay drift and arrival uncertainty for patchy/stale train updates."""
-    staleness_min = max(0.0, (now - last_updated_at).total_seconds() / 60.0)
+    staleness_min = max(0.0, (_ensure_utc(now) - _ensure_utc(last_updated_at)).total_seconds() / 60.0)
     freshness = classify_freshness(staleness_min)
 
     # Conservative fog drift: never subtract delay on stale packets
@@ -135,6 +143,6 @@ def compute_departure_sigma(
     source_confidence: SourceConfidence,
 ) -> float:
     """Compute Leg 2 departure uncertainty (smaller for interchange departures)."""
-    staleness_min = max(0.0, (now - last_updated_at).total_seconds() / 60.0)
+    staleness_min = max(0.0, (_ensure_utc(now) - _ensure_utc(last_updated_at)).total_seconds() / 60.0)
     base = 0.5 if source_confidence == "HIGH" else (1.0 if source_confidence == "MEDIUM" else 1.5)
     return round(min(3.0, base + 0.12 * math.sqrt(staleness_min)), 2)

@@ -13,7 +13,15 @@ Parameters:
     Type: String
     Default: "true"
     AllowedValues: ["true", "false"]
-    Description: Use Amazon Bedrock to generate Hinglish/Hindi alert copy with deterministic fallback.
+    Description: Use Amazon Bedrock to generate Hinglish/Hindi alert copy with deterministic guardrail fallback.
+  BedrockModelId:
+    Type: String
+    Default: "amazon.nova-lite-v1:0"
+    Description: Amazon Bedrock model or inference profile ID (e.g. amazon.nova-lite-v1:0 or apac.amazon.nova-lite-v1:0).
+  BedrockRegion:
+    Type: String
+    Default: "us-east-1"
+    Description: AWS region for Amazon Bedrock Runtime calls.
 
 Conditions:
   HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
@@ -33,7 +41,8 @@ Globals:
         FEED_PROVIDER: simulator
         MOCK_AWS: "false"
         USE_BEDROCK: !Ref UseBedrockCopy
-        BEDROCK_MODEL_ID: "amazon.nova-lite-v1:0"
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        BEDROCK_REGION: !Ref BedrockRegion
 
 Resources:
   # 1. Amazon DynamoDB (Single-Table Design with GSI1 for Active Trips, HISTORY#, CALIBRATION#)
@@ -130,120 +139,31 @@ Resources:
           - Content-Type
           - Authorization
 
-  # 5. AWS Lambda: api_handler
+  # 5. AWS Lambda: api_handler (serves full Passenger UI, Judge View, and REST API from 1 HTTPS URL)
   ApiHandlerFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: backend/src/
       Handler: handlers.api_handler.lambda_handler
+      Environment:
+        Variables:
+          ESCALATION_STATE_MACHINE_ARN: !Ref CriticalEscalationStateMachine
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref FogModeTable
         - EventBridgePutEventsPolicy:
             EventBusName: !Ref FogModeEventBus
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogModeAlertsTopic.TopicName
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt CriticalEscalationStateMachine.Name
       Events:
-        GetHealth:
+        CatchAllApiAndUi:
           Type: HttpApi
           Properties:
             ApiId: !Ref FogModeHttpApi
-            Path: /health
-            Method: GET
-        GetMetrics:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /metrics
-            Method: GET
-        GetBacktest:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /backtest
-            Method: GET
-        GetCalibration:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /calibration
-            Method: GET
-        PostFeedback:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/feedback
-            Method: POST
-        PostCrowdReport:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/crowd-report
-            Method: POST
-        PostAlertPreview:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/alert-preview
-            Method: POST
-        GetBenchmark:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /benchmark
-            Method: GET
-        PushTelemetry:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/telemetry
-            Method: POST
-        GetStations:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /stations
-            Method: GET
-        ListTrips:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips
-            Method: GET
-        CreateTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips
-            Method: POST
-        GetTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}
-            Method: GET
-        UpdateTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}
-            Method: PATCH
-        DeleteTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}
-            Method: DELETE
-        TickTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/tick
-            Method: POST
-        InjectTrip:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref FogModeHttpApi
-            Path: /trips/{trip_id}/inject
-            Method: POST
+            Path: $default
+            Method: ANY
 
   # 6. AWS Lambda: trip_evaluator (EventBridge 1-minute scheduled poller)
   TripEvaluatorFunction:
@@ -445,6 +365,12 @@ Resources:
         }
 
 Outputs:
+  PassengerAppUrl:
+    Description: Live AWS Passenger App URL (open directly in browser)
+    Value: !Sub "https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com/"
+  JudgeDemoUrl:
+    Description: Live AWS 3D Judge & Technical Demo URL
+    Value: !Sub "https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com/advanced?mode=demo"
   ApiUrl:
     Description: HTTP API endpoint URL for Fog Mode
     Value: !Sub "https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com"

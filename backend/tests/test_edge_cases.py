@@ -427,6 +427,19 @@ class TestHackathonEdgeCases(unittest.TestCase):
         train_nos = [b["train_no"] for b in res["backups"]]
         self.assertIn("12004", train_nos)
 
+    def test_timetable_cache_default_and_custom_ttl_thread_safe(self):
+        """Regression test: duplicate _cache_set previously dropped default ttl_sec, breaking fetch_irctc_trains_between."""
+        from feeds.timetable_service import _cache_get, _cache_set, clear_timetable_cache
+
+        clear_timetable_cache()
+        _cache_set("default_ttl_key", {"ok": True})  # Must work with 2 args
+        _cache_set("custom_ttl_key", {"ok": 2}, 60.0)  # Must also work with 3 args
+        self.assertEqual(_cache_get("default_ttl_key"), {"ok": True})
+        self.assertEqual(_cache_get("custom_ttl_key"), {"ok": 2})
+        clear_timetable_cache()
+        self.assertIsNone(_cache_get("default_ttl_key"))
+        self.assertIsNone(_cache_get("custom_ttl_key"))
+
 
 if __name__ == "__main__":
     unittest.main()

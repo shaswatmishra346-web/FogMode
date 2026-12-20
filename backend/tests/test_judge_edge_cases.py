@@ -212,6 +212,142 @@ class TestJudgeEdgeCases(unittest.TestCase):
         self.assertLess(a.expected_slack_min, -1000.0)
         self.assertIn("TOMORROW", a.explanation)
 
+        # Even if live feed reports 45m delay (still way past predicted arrival 17:53 IST at 22:05 IST), must still catch!
+        pkt_45 = pkt.model_copy(update={"leg1_reported_delay_min": 45.0})
+        a_45, _ = evaluate_trip(trip, pkt_45, now=now, tick=1)
+        self.assertEqual(a_45.risk_state, "MISSED")
+        self.assertEqual(a_45.make_probability_pct, 0.0)
+        self.assertEqual(a_45.stay_vs_switch["plan_a"]["probability_pct"], 0.0)
+
+        # Whereas a genuinely 5-hour late train (17:08 + 300m = 22:08 IST at 22:05 IST) is today's train, NOT next day!
+        pkt_5h = pkt.model_copy(update={"leg1_reported_delay_min": 300.0})
+        a_5h, _ = evaluate_trip(trip, pkt_5h, now=now, tick=2)
+        self.assertNotIn("TOMORROW", a_5h.explanation)
+
+    def test_naive_last_alert_at_cooldown_does_not_crash(self):
+        """Regression test: naive last_alert_at inside cooldown window previously crashed on subtraction."""
+        now = datetime(2026, 12, 19, 13, 0, tzinfo=UTC)
+        trip = _make_trip(now + timedelta(minutes=25), now + timedelta(minutes=35))
+        trip.was_alerted_at_risk = True
+        trip.risk_state = "AT_RISK"
+        trip.last_alert_at = (now - timedelta(minutes=3)).replace(tzinfo=None)  # naive!
+        trip.last_alert_slack_min = -16.0  # keep slack drop < 3m so cooldown branch actually runs
+        a, _ = evaluate_trip(trip, _live_pkt(now, delay1=18.0, visibility="FOG"), now=now, tick=2)
+        self.assertFalse(a.should_alert)
+        self.assertIn("cooldown", (a.suppression_reason or "").lower())
+
+    def test_impossible_overlap_keeps_stay_vs_switch_consistent_zero_pct(self):
+        """1-minute impossible overlap must show 0% on BOTH assessment and stay_vs_switch.plan_a."""
+        now = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+        arr1 = datetime(2026, 12, 19, 14, 1, tzinfo=UTC)
+        dep2 = datetime(2026, 12, 19, 14, 0, tzinfo=UTC)
+        trip = _make_trip(arr1, dep2)
+        a, _ = evaluate_trip(trip, _live_pkt(now, delay1=0.0), now=now, tick=0)
+        self.assertEqual(a.risk_state, "MISSED")
+        self.assertEqual(a.make_probability_pct, 0.0)
+        self.assertEqual(a.stay_vs_switch["plan_a"]["probability_pct"], 0.0)
+        self.assertNotEqual(a.recommended_action, "STAY")
+
+    def test_live_api_noisy_delay_and_weather_missing_visibility(self):
+        """Noisy strings ('On Time', '15 min', 'N/A', NaN) and missing weather visibility never crash or lie."""
+        from feeds.live_rail_provider import _parse_irctc_dev_response, _safe_float
+        from feeds.weather_service import classify_fog
+
+        now = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+        self.assertEqual(_safe_float("On Time", 0.0), 0.0)
+        self.assertEqual(_safe_float("15 min", 0.0), 15.0)
+        self.assertEqual(_safe_float(float("nan"), 0.0), 0.0)
+        self.assertEqual(_safe_float(float("inf"), 0.0), 0.0)
+        parsed = _parse_irctc_dev_response(
+            {"data": {"currentDelayMin": "22 min late", "mins_since_update": "N/A", "stops": [{"delayMin": "bad"}]}},
+            now,
+        )
+        self.assertEqual(parsed["delay_min"], 22.0)
+        self.assertEqual(parsed["staleness_min"], 2.0)
+        self.assertEqual(parsed["stops"][0]["delay_min"], 0)
+
+        w_unknown = classify_fog(None, None)
+        self.assertEqual(w_unknown["fog_level"], "UNKNOWN")
+        self.assertFalse(w_unknown["is_fog"])
+        w_neg = classify_fog(-50, 45)
+        self.assertEqual(w_neg["fog_level"], "VERY_DENSE_FOG")
+
+    def test_uncertainty_handles_naive_datetimes_safely(self):
+        from engine.uncertainty import compute_arrival_uncertainty, compute_departure_sigma, fuse_telemetry_sources
+
+        now_aware = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+        upd_naive = datetime(2026, 12, 19, 11, 55)  # naive
+        u = compute_arrival_uncertainty(10.0, upd_naive, now_aware, "MEDIUM", 0.1, 20.0)
+        self.assertAlmostEqual(u.staleness_min, 5.0, places=1)
+        s = compute_departure_sigma(upd_naive, now_aware, "HIGH")
+        self.assertGreater(s, 0.0)
+        fused = fuse_telemetry_sources([{"delay_min": 8.0, "last_updated_at": upd_naive, "confidence": "MEDIUM"}], now_aware)
+        self.assertAlmostEqual(fused.effective_staleness_min, 5.0, places=1)
+
+    def test_timetable_backups_survive_malformed_date_and_skip_cancelled(self):
+        from feeds.timetable_service import find_backup_trains
+
+        after = datetime(2026, 12, 19, 10, 0, tzinfo=UTC)
+        res = find_backup_trains("CNB", "LKO", "not-a-date", after)
+        self.assertIn("backups", res)
+
+    def test_patch_email_trip_does_not_fail_phone_validation(self):
+        from fastapi.testclient import TestClient
+        import local_server
+
+        client = TestClient(local_server.app)
+        now = datetime.now(UTC)
+        r_create = client.post(
+            "/api/trips",
+            json={
+                "leg1": {"train_id": "12004", "origin": "NDLS", "interchange": "CNB", "scheduled_arrival": (now + timedelta(hours=2)).isoformat()},
+                "leg2": {"train_id": "12380", "interchange": "CNB", "destination": "LKO", "scheduled_departure": (now + timedelta(hours=2, minutes=30)).isoformat()},
+                "auto_monitor": True,
+                "consent_given": True,
+                "notification": {"channel": "email", "target": "user@example.com", "language": "en"},
+            },
+        )
+        self.assertEqual(r_create.status_code, 201)
+        tok = r_create.json()["trip"]["access_token"]
+        # Updating email target WITHOUT resending notification_channel must NOT fail phone validation!
+        r_patch = client.patch(f"/api/trips/{tok}", json={"notification_target": "updated@example.com"})
+        self.assertEqual(r_patch.status_code, 200)
+        self.assertEqual(r_patch.json()["trip"]["notification"]["target"], "updated@example.com")
+
+    def test_db_path_resolves_relative_to_project_root_not_cwd(self):
+        import os
+        from common import db as db_mod
+
+        old_path = os.environ.get("SQLITE_DB_PATH")
+        old_mock = os.environ.get("MOCK_AWS")
+        old_sq = os.environ.get("USE_SQLITE")
+        old_singleton = db_mod._SQLITE_SINGLETON
+        old_singleton_path = db_mod._SQLITE_SINGLETON_PATH
+        try:
+            os.environ["MOCK_AWS"] = "true"
+            os.environ["USE_SQLITE"] = "true"
+            os.environ["SQLITE_DB_PATH"] = "backend/data/fog_mode.db"
+            db_mod._SQLITE_SINGLETON = None
+            repo = db_mod.get_repository()
+            resolved = str(repo.db_path).replace("\\", "/")
+            self.assertNotIn("backend/backend/data", resolved)
+            self.assertTrue(resolved.endswith("backend/data/fog_mode.db"))
+        finally:
+            db_mod._SQLITE_SINGLETON = old_singleton
+            db_mod._SQLITE_SINGLETON_PATH = old_singleton_path
+            if old_path is None:
+                os.environ.pop("SQLITE_DB_PATH", None)
+            else:
+                os.environ["SQLITE_DB_PATH"] = old_path
+            if old_mock is None:
+                os.environ.pop("MOCK_AWS", None)
+            else:
+                os.environ["MOCK_AWS"] = old_mock
+            if old_sq is None:
+                os.environ.pop("USE_SQLITE", None)
+            else:
+                os.environ["USE_SQLITE"] = old_sq
+
 
 if __name__ == "__main__":
     unittest.main()

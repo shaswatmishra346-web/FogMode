@@ -9,7 +9,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![AWS Serverless](https://img.shields.io/badge/AWS-SAM%20%7C%20Lambda%20%7C%20DynamoDB-FF9900?logo=amazonaws&logoColor=white)](template.yaml)
-[![Tests](https://img.shields.io/badge/Tests-84%2F84%20Passing-2EA44F)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-105%2F105%20Passing-2EA44F)](#running-tests)
 [![Languages](https://img.shields.io/badge/UI%20%26%20Alerts-English%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80-6C63FF)](#features)
 
 [Quick Start](#quick-start) · [Architecture](#architecture) · [Edge-Case Hardening](#edge-case--real-world-hardening) · [API Reference](#api-reference) · [Deployment](#deployment)
@@ -75,7 +75,7 @@ flowchart LR
     end
 
     TE --> Core
-    TE --> FEEDS["Live Rail Feeds<br/>(irctc.dev / RapidAPI / Simulator)"]
+    TE --> FEEDS["Live Rail Feeds<br/>(irctc.dev / RapidAPI / Open-Meteo Fog)"]
     TE --> DB["SQLite / DynamoDB<br/>(Single-Table + Idempotency)"]
     Core -->|"Risk Changed / Escalation"| EB["EventBridge / Dispatcher"]
     EB --> NOTIF["WhatsApp · SMS · Email<br/>Web Push (Twilio / SNS / SMTP)"]
@@ -83,6 +83,7 @@ flowchart LR
 ```
 
 ### Core Engineering Highlights
+- **Real-Time Fog Detection (Zero API Key)**: Uses Open-Meteo IMD-aligned visibility thresholds (`<200m` Very Dense Fog → `>2000m` Clear) directly inside `LiveRailFeedProvider` and `risk_engine`, automatically applying `+1.5m` platform fog penalty and higher delay drift velocity (`0.10–0.30 min/min`) when live fog is detected at the interchange.
 - **Single Source of Truth Probability**: 1,000-sample Monte Carlo simulation combining reported delay, staleness-widened uncertainty (`σ`), delay velocity trend, and variable transfer time.
 - **Anti-Spam Hysteresis & Cooldown**: Single-spike stale debounce, alert cooldowns, 2-tick recovery confirmation (`All Clear`), and idempotent alert keys to prevent duplicate notifications.
 - **Expected-Cost Alert Gate**: Raises alerts earlier on last-train-of-day connections (`P(miss) × C_miss > (1 - P(miss)) × C_false`).
@@ -218,13 +219,16 @@ PYTHONPATH=backend/src:backend python -m unittest discover -s backend/tests
 
 Latest result:
 ```text
-Ran 84 tests in 2.554s
+Ran 105 tests in 4.230s
 OK
 ```
 
 Includes dedicated regression & stress suites:
 - `test_edge_cases.py` — overnight impossible connections, naive/aware datetimes, platform normalization, IST peak hours, midnight-crossing backups
 - `test_judge_edge_cases.py` — live en-route past-arrival guard, 6-hour fog delay, early-running trains, mutual fog delay, zero-minute gap, off-route stations, non-daily trains, probability/CI invariant sweeps
+- `test_weather_fog_integration.py` — IMD-aligned Open-Meteo fog classification, live visibility → transfer penalty & drift velocity integration, offline fallback, Lambda + FastAPI `/api/weather/fog` parity
+- `test_live_status_glitch_fixes.py` — `startDay=0→1→2` fallback, HTTP 200 error-envelope rejection, retry on transient timeouts, 10-min train-detail cache
+- `test_hackathon_winning_fixes.py` — station-code resolution, Plan B routing, wheelchair/senior FOB outage penalties, Monte Carlo drift fix, Bedrock fact-integrity guardrail, CloudWatch EMF payload, AWS Lambda UI/API parity
 
 ---
 
@@ -254,4 +258,25 @@ Deployment guides and infrastructure templates are included:
 | [`AWS_ARCHITECTURE.md`](AWS_ARCHITECTURE.md) | Serverless AWS design & scaling notes |
 | [`DEPLOY.md`](DEPLOY.md) | Step-by-step cloud deployment guide |
 | [`TEST_CASES.md`](TEST_CASES.md) | Scenario matrix & verification cases |
+| [`AWS_DEPLOY_CHECKLIST.md`](AWS_DEPLOY_CHECKLIST.md) | 1-click Windows AWS SAM deployment & demo video checklist |
 | [`UI_DESIGN.md`](UI_DESIGN.md) | Passenger UI/UX design guide |
+
+---
+
+## AI Tools Used (Hackathon Disclosure)
+
+Per the hackathon rules, the following AI coding tools were used during development:
+- **Claude** (planning, scaffolding, and documentation)
+- **Antigravity (Google DeepMind)** (codebase audit, bug fixing, Open-Meteo fog risk integration, AWS Lambda/SAM hardening, Bedrock guardrail, CloudWatch EMF observability, and automated test expansion)
+
+All architecture decisions, real-world testing, and final submission verification were performed by the author.
+
+---
+
+## Third-Party Libraries, APIs & Credits
+
+- **Python packages (open-source)**: [FastAPI](https://fastapi.tiangolo.com/) (MIT), [Uvicorn](https://www.uvicorn.org/) (BSD-3-Clause), [Pydantic](https://docs.pydantic.dev/) (MIT), [Boto3](https://aws.amazon.com/sdk-for-python/) (Apache-2.0), [httpx](https://www.python-httpx.org/) (BSD-3-Clause)
+- **Live weather & fog visibility**: [Open-Meteo Weather & Geocoding API](https://open-meteo.com/) (free, no API key required; data licensed under CC BY 4.0)
+- **Frontend assets (Judge View `/advanced` & typography)**: [Three.js](https://threejs.org/) r128 (MIT), [Tailwind CSS](https://tailwindcss.com/) (MIT), Google Fonts (`Noto Sans`, `Noto Sans Devanagari`, `Inter`, `JetBrains Mono` — SIL Open Font License 1.1)
+- **Optional user-configured APIs**: `irctc.dev` / RapidAPI (timetable & live train running status), Twilio / SMTP (real WhatsApp/SMS/email alerts)
+- **AWS Serverless services**: API Gateway HTTP API, AWS Lambda, Amazon DynamoDB, Amazon EventBridge, AWS Step Functions, Amazon SNS, Amazon SQS, Amazon CloudWatch, Amazon Bedrock, and Amazon Polly (via AWS SAM `template.yaml`)

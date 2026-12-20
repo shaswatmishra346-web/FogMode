@@ -3309,6 +3309,8 @@
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;" class="mono">
             <span class="badge ${escapeHtml(d.severity || "info")}">${escapeHtml(d.visibility_label)}</span>
+            ${d.is_fog ? `<span class="badge watch">+${Number(d.extra_transfer_min || 1.5).toFixed(1)}m ${state.lang === "hi" ? "प्लेटफ़ॉर्म बफ़र" : "walk buffer"}</span>` : ""}
+            ${d.recommended_buffer_min > 0 ? `<span class="badge info">${state.lang === "hi" ? "सुझाया बफ़र" : "Rec. buffer"} ${Number(d.recommended_buffer_min)}m</span>` : ""}
             ${d.temperature_c != null ? `<span class="badge">${Math.round(d.temperature_c)}°C</span>` : ""}
             ${d.humidity_pct != null ? `<span class="badge">${Math.round(d.humidity_pct)}% RH</span>` : ""}
           </div>
@@ -3540,6 +3542,7 @@
     }
 
     async function tryAutofillQcTimings() {
+      const seq = (state.qcAutofillSeq = (state.qcAutofillSeq || 0) + 1);
       const dateStr = document.getElementById("qcDate").value || todayIstString();
       const t1 = extractTrainNo(document.getElementById("qcTrain1").value);
       const t2 = extractTrainNo(document.getElementById("qcTrain2").value);
@@ -3548,34 +3551,42 @@
 
       const scheduleWarnings = [];
       let leg1ArrMins = null;
+      let t1OriginNote = "";
       if (t1 && /^\d{4,5}$/.test(t1)) {
         try {
           const r1 = await fetch(`/api/trains/${encodeURIComponent(t1)}/schedule?date=${encodeURIComponent(dateStr)}&to=${encodeURIComponent(inter)}`);
           const d1 = await r1.json();
+          if (seq !== state.qcAutofillSeq) return;
           if (d1.found && d1.train && d1.train.arrival_ist) {
-            if (d1.runs_on_date === false) {
-              const originNote = d1.origin_departure_date && d1.origin_departure_date !== dateStr
-                ? ` (origin dep ${d1.origin_departure_date})`
-                : "";
-              scheduleWarnings.push(
-                state.lang === "hi"
-                  ? `चेतावनी: ट्रेन ${t1} तारीख ${dateStr} को ${inter || "इस स्टेशन"} पर नहीं चलती है${originNote}।`
-                  : `Warning: Train ${t1} does not arrive at ${inter || "this station"} on ${dateStr}${originNote}.`
-              );
-            }
-            if (inter && d1.train.to_station_matched === false) {
-              scheduleWarnings.push(
-                state.lang === "hi"
-                  ? `ध्यान दें: ट्रेन ${t1} के रूट में ${inter} नहीं मिला — कृपया आगमन समय खुद जाँच लें।`
-                  : `Note: ${inter} was not found on Train ${t1}'s route — please verify the arrival time manually.`
-              );
-            }
-            const arrHHMM = d1.train.arrival_ist.slice(0, 5);
-            document.getElementById("qcArrTime").value = arrHHMM;
-            leg1ArrMins = hhmmToMins(arrHHMM);
-            // Travel date is the interchange arrival date -> Train 1 arrives Same day (0)
-            document.getElementById("qcArrDay").value = "0";
             state.train1Name = d1.train.train_name || "";
+            const t1Matched = !inter || d1.train.to_station_matched !== false;
+            if (!t1Matched) {
+              scheduleWarnings.push(
+                state.lang === "hi"
+                  ? `ध्यान दें: ट्रेन ${t1} के रूट में ${inter} नहीं मिला — गलत समय नहीं भरा गया। कृपया आगमन समय खुद दर्ज करें।`
+                  : `Note: ${inter} was not found on Train ${t1}'s route — skipped auto-filling a wrong stop. Please enter the arrival time manually.`
+              );
+            } else {
+              if (d1.runs_on_date === false) {
+                const originNote = d1.origin_departure_date && d1.origin_departure_date !== dateStr
+                  ? ` (origin dep ${d1.origin_departure_date})`
+                  : "";
+                scheduleWarnings.push(
+                  state.lang === "hi"
+                    ? `चेतावनी: ट्रेन ${t1} तारीख ${dateStr} को ${inter || "इस स्टेशन"} पर नहीं चलती है${originNote}।`
+                    : `Warning: Train ${t1} does not arrive at ${inter || "this station"} on ${dateStr}${originNote}.`
+                );
+              } else if (d1.origin_departure_date && d1.origin_departure_date !== dateStr && d1.station_day_offset_from_origin > 0) {
+                t1OriginNote = state.lang === "hi"
+                  ? `ट्रेन ${t1} ${d1.origin_departure_date} को उद्गम से चली और ${dateStr} को ${inter} पहुँचती है।`
+                  : `Train ${t1} departed origin on ${d1.origin_departure_date} and arrives ${inter} on ${dateStr}.`;
+              }
+              const arrHHMM = d1.train.arrival_ist.slice(0, 5);
+              document.getElementById("qcArrTime").value = arrHHMM;
+              leg1ArrMins = hhmmToMins(arrHHMM);
+              // Travel date is the interchange arrival date -> Train 1 arrives Same day (0)
+              document.getElementById("qcArrDay").value = "0";
+            }
           }
         } catch {}
       }
@@ -3583,47 +3594,58 @@
         try {
           const r2 = await fetch(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(dateStr)}&from=${encodeURIComponent(inter)}&to=${encodeURIComponent(dest)}`);
           const d2 = await r2.json();
+          if (seq !== state.qcAutofillSeq) return;
           if (d2.found && d2.train && d2.train.departure_ist) {
-            if (inter && d2.train.from_station_matched === false) {
-              scheduleWarnings.push(
-                state.lang === "hi"
-                  ? `ध्यान दें: ट्रेन ${t2} के रूट में ${inter} नहीं मिला — कृपया प्रस्थान समय खुद जाँच लें।`
-                  : `Note: ${inter} was not found on Train ${t2}'s route — please verify the departure time manually.`
-              );
-            }
-            const depHHMM = d2.train.departure_ist.slice(0, 5);
-            const leg2DepMins = hhmmToMins(depHHMM);
-            // Only auto-set Next day (+1) when Train 2 departs earlier than Train 1's interchange arrival
-            const arrValMins = leg1ArrMins != null ? leg1ArrMins : hhmmToMins(document.getElementById("qcArrTime").value);
-            const depDayOffset = (arrValMins != null && leg2DepMins != null && leg2DepMins < arrValMins) ? 1 : 0;
-
-            document.getElementById("qcDepTime").value = depHHMM;
-            document.getElementById("qcDepDay").value = String(depDayOffset);
             state.train2Name = d2.train.train_name || "";
-
-            // Validate Train 2 running days on the ACTUAL interchange departure date (dateStr + depDayOffset)
-            let d2Check = d2;
-            const depCheckDate = addDaysToIsoDate(dateStr, depDayOffset);
-            if (depDayOffset > 0) {
-              try {
-                const r2b = await fetch(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(depCheckDate)}&from=${encodeURIComponent(inter)}&to=${encodeURIComponent(dest)}`);
-                d2Check = await r2b.json();
-              } catch {}
-            }
-            if (d2Check && d2Check.runs_on_date === false) {
-              const originNote = d2Check.origin_departure_date && d2Check.origin_departure_date !== depCheckDate
-                ? ` (origin dep ${d2Check.origin_departure_date})`
-                : "";
+            const t2Matched = !inter || d2.train.from_station_matched !== false;
+            if (!t2Matched) {
               scheduleWarnings.push(
                 state.lang === "hi"
-                  ? `चेतावनी: ट्रेन ${t2} तारीख ${depCheckDate} को ${inter || "इस स्टेशन"} से नहीं चलती है${originNote}।`
-                  : `Warning: Train ${t2} does not depart from ${inter || "this station"} on ${depCheckDate}${originNote}.`
+                  ? `ध्यान दें: ट्रेन ${t2} के रूट में ${inter} नहीं मिला — गलत समय नहीं भरा गया। कृपया प्रस्थान समय खुद दर्ज करें।`
+                  : `Note: ${inter} was not found on Train ${t2}'s route — skipped auto-filling an upstream stop. Please enter the departure time manually.`
               );
+            } else {
+              const depHHMM = d2.train.departure_ist.slice(0, 5);
+              const leg2DepMins = hhmmToMins(depHHMM);
+              // Only auto-set Next day (+1) when Train 2 departs earlier than Train 1's interchange arrival
+              const arrValMins = leg1ArrMins != null ? leg1ArrMins : hhmmToMins(document.getElementById("qcArrTime").value);
+              const depDayOffset = (arrValMins != null && leg2DepMins != null && leg2DepMins < arrValMins) ? 1 : 0;
+
+              document.getElementById("qcDepTime").value = depHHMM;
+              document.getElementById("qcDepDay").value = String(depDayOffset);
+
+              // Validate Train 2 running days on the ACTUAL interchange departure date (dateStr + depDayOffset)
+              let d2Check = d2;
+              const depCheckDate = addDaysToIsoDate(dateStr, depDayOffset);
+              if (depDayOffset > 0) {
+                try {
+                  const r2b = await fetch(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(depCheckDate)}&from=${encodeURIComponent(inter)}&to=${encodeURIComponent(dest)}`);
+                  const d2bJson = await r2b.json();
+                  if (seq !== state.qcAutofillSeq) return;
+                  d2Check = d2bJson;
+                } catch {}
+              }
+              if (d2Check && d2Check.runs_on_date === false) {
+                const originNote = d2Check.origin_departure_date && d2Check.origin_departure_date !== depCheckDate
+                  ? ` (origin dep ${d2Check.origin_departure_date})`
+                  : "";
+                scheduleWarnings.push(
+                  state.lang === "hi"
+                    ? `चेतावनी: ट्रेन ${t2} तारीख ${depCheckDate} को ${inter || "इस स्टेशन"} से नहीं चलती है${originNote}।`
+                    : `Warning: Train ${t2} does not depart from ${inter || "this station"} on ${depCheckDate}${originNote}.`
+                );
+              }
             }
           }
         } catch {}
       }
+      if (seq !== state.qcAutofillSeq) return;
       showQcError(scheduleWarnings.join(" "));
+      const delayNoteEl = document.getElementById("qcLiveDelayNote");
+      if (delayNoteEl && t1OriginNote && !delayNoteEl.textContent.trim()) {
+        delayNoteEl.style.color = "var(--text-muted)";
+        delayNoteEl.textContent = t1OriginNote;
+      }
       updateQcLivePreview();
     }
 
@@ -3696,7 +3718,7 @@
       let effectiveDelayRaw = delayRaw;
       if (!effectiveDelayRaw && /^\d{4,5}$/.test(extractTrainNo(t1Raw))) {
         try {
-          const liveRes = await fetch(`/api/irctc/live/${encodeURIComponent(extractTrainNo(t1Raw))}`);
+          const liveRes = await fetch(`/api/irctc/live/${encodeURIComponent(extractTrainNo(t1Raw))}?date=${encodeURIComponent(dateStr)}`);
           const ld = await liveRes.json();
           if (ld.mode === "LIVE_DATA" && ld.data) {
             const interCode = extractStationCode(inter).toLowerCase();
@@ -3868,31 +3890,36 @@
     }
 
     async function tryAutofillTimings() {
+      const seq = (state.wizAutofillSeq = (state.wizAutofillSeq || 0) + 1);
       const dateStr = document.getElementById("travelDate").value || todayIstString();
       const t1 = extractTrainNo(document.getElementById("train1Input").value);
       const t2 = extractTrainNo(document.getElementById("train2Input").value);
       const inter = extractStationCode(document.getElementById("interchangeInput").value);
       const dest = extractStationCode(document.getElementById("destInput").value);
       let foundAny = false;
+      let leg1ArrMins = null;
+      const warnings = [];
 
       if (t1 && /^\d{4,5}$/.test(t1)) {
         try {
           const r1 = await fetch(`/api/trains/${encodeURIComponent(t1)}/schedule?date=${encodeURIComponent(dateStr)}&to=${encodeURIComponent(inter)}`);
           const d1 = await r1.json();
+          if (seq !== state.wizAutofillSeq) return;
           if (d1.found && d1.train && d1.train.arrival_ist) {
-            document.getElementById("leg1ArrTime").value = d1.train.arrival_ist.slice(0, 5);
-            let arrOffset = d1.train.to_day_offset != null
-              ? Math.max(0, Math.min(3, Number(d1.train.to_day_offset) || 0))
-              : dayOffsetFromIso(dateStr, d1.train.arrival_utc);
-            if (arrOffset === 0 && dateStr === todayIstString()) {
-              const candArrMs = Date.parse(istDateTimeToUtcIso(dateStr, d1.train.arrival_ist.slice(0, 5), 0));
-              if (Number.isFinite(candArrMs) && candArrMs < Date.now() - 30 * 60000) {
-                arrOffset = 1;
-              }
-            }
-            document.getElementById("leg1ArrDay").value = String(arrOffset);
             state.train1Name = d1.train.train_name || "";
-            foundAny = true;
+            if (inter && d1.train.to_station_matched === false) {
+              warnings.push(`Note: ${inter} not found on Train ${t1}'s route — enter arrival time manually.`);
+            } else {
+              if (d1.runs_on_date === false) {
+                const originNote = d1.origin_departure_date && d1.origin_departure_date !== dateStr ? ` (origin dep ${d1.origin_departure_date})` : "";
+                warnings.push(`Warning: Train ${t1} does not arrive at ${inter || "interchange"} on ${dateStr}${originNote}.`);
+              }
+              const arrHHMM = d1.train.arrival_ist.slice(0, 5);
+              document.getElementById("leg1ArrTime").value = arrHHMM;
+              leg1ArrMins = hhmmToMins(arrHHMM);
+              document.getElementById("leg1ArrDay").value = "0";
+              foundAny = true;
+            }
           }
         } catch {}
       }
@@ -3900,17 +3927,38 @@
         try {
           const r2 = await fetch(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(dateStr)}&from=${encodeURIComponent(inter)}&to=${encodeURIComponent(dest)}`);
           const d2 = await r2.json();
+          if (seq !== state.wizAutofillSeq) return;
           if (d2.found && d2.train && d2.train.departure_ist) {
-            document.getElementById("leg2DepTime").value = d2.train.departure_ist.slice(0, 5);
-            const depOffset = d2.train.from_day_offset != null
-              ? Math.max(0, Math.min(3, Number(d2.train.from_day_offset) || 0))
-              : dayOffsetFromIso(dateStr, d2.train.departure_utc);
-            document.getElementById("leg2DepDay").value = String(depOffset);
             state.train2Name = d2.train.train_name || "";
-            foundAny = true;
+            if (inter && d2.train.from_station_matched === false) {
+              warnings.push(`Note: ${inter} not found on Train ${t2}'s route — enter departure time manually.`);
+            } else {
+              const depHHMM = d2.train.departure_ist.slice(0, 5);
+              const leg2DepMins = hhmmToMins(depHHMM);
+              const arrValMins = leg1ArrMins != null ? leg1ArrMins : hhmmToMins(document.getElementById("leg1ArrTime").value);
+              const depDayOffset = (arrValMins != null && leg2DepMins != null && leg2DepMins < arrValMins) ? 1 : 0;
+              document.getElementById("leg2DepTime").value = depHHMM;
+              document.getElementById("leg2DepDay").value = String(depDayOffset);
+              foundAny = true;
+              const depCheckDate = addDaysToIsoDate(dateStr, depDayOffset);
+              let d2Check = d2;
+              if (depDayOffset > 0) {
+                try {
+                  const r2b = await fetch(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(depCheckDate)}&from=${encodeURIComponent(inter)}&to=${encodeURIComponent(dest)}`);
+                  d2Check = await r2b.json();
+                  if (seq !== state.wizAutofillSeq) return;
+                } catch {}
+              }
+              if (d2Check && d2Check.runs_on_date === false) {
+                const originNote = d2Check.origin_departure_date && d2Check.origin_departure_date !== depCheckDate ? ` (origin dep ${d2Check.origin_departure_date})` : "";
+                warnings.push(`Warning: Train ${t2} does not depart from ${inter || "interchange"} on ${depCheckDate}${originNote}.`);
+              }
+            }
           }
         } catch {}
       }
+      if (seq !== state.wizAutofillSeq) return;
+      showWizardError(warnings.join(" "));
       updateTimingReadOnlyText(foundAny);
       updateQcLivePreview();
     }
@@ -5034,7 +5082,7 @@
       try {
         const [sr, lr] = await Promise.all([
           fetch(`/api/trains/${encodeURIComponent(trainNo)}/schedule?date=${encodeURIComponent(dateStr)}`),
-          fetch(`/api/irctc/live/${encodeURIComponent(trainNo)}`)
+          fetch(`/api/irctc/live/${encodeURIComponent(trainNo)}?date=${encodeURIComponent(dateStr)}`)
         ]);
         const sd = await sr.json();
         const ld = await lr.json();
@@ -5151,9 +5199,14 @@
                 ? "इस समय इस ट्रेन की लाइव देरी उपलब्ध नहीं है। बाईं ओर दिया गया टाइमटेबल देखें — या अपनी वर्तमान देरी खुद डैशबोर्ड पर डालकर कनेक्शन जांचें।"
                 : "Live running delay is not available for this train right now. You can view the official timetable on the left, or enter the delay you see on the Dashboard to check your connection."}
             </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="navigateView('dashboard')">
-              ${state.lang === "hi" ? "कनेक्शन जांचें →" : "Check a connection →"}
-            </button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="runTrainCheck()">
+                ${state.lang === "hi" ? "दोबारा कोशिश करें" : "Retry Live Check"}
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="navigateView('dashboard')">
+                ${state.lang === "hi" ? "कनेक्शन जांचें →" : "Check a connection →"}
+              </button>
+            </div>
           `;
         }
       } catch {
@@ -5345,7 +5398,9 @@
       document.getElementById("qcArrDay").addEventListener("change", updateQcLivePreview);
       document.getElementById("qcDepDay").addEventListener("change", updateQcLivePreview);
       document.getElementById("qcDate").addEventListener("change", updateQcLivePreview);
-      ["qcTrain1", "qcTrain2", "qcDate"].forEach((id) => {
+      document.getElementById("qcDelay").addEventListener("input", updateQcLivePreview);
+      document.getElementById("qcDelay").addEventListener("change", updateQcLivePreview);
+      ["qcTrain1", "qcTrain2", "qcInterchange", "qcDest", "qcDate"].forEach((id) => {
         document.getElementById(id).addEventListener("change", tryAutofillQcTimings);
       });
 
@@ -5368,6 +5423,10 @@
       bindAutocomplete("destInput", "destList", fetchStationMatches, stationRenderer, (st) => {
         document.getElementById("destInput").value = `${st.name} (${st.code})`;
         tryAutofillTimings();
+      });
+      ["train1Input", "train2Input", "interchangeInput", "destInput", "travelDate"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("change", tryAutofillTimings);
       });
       bindAutocomplete("bfFrom", "bfFromList", fetchStationMatches, stationRenderer, (st) => {
         document.getElementById("bfFrom").value = `${st.name} (${st.code})`;

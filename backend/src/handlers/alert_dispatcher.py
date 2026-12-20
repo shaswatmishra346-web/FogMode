@@ -182,7 +182,8 @@ def generate_alert_with_bedrock(
         import boto3
 
         model_id = os.getenv("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")
-        client = boto3.client("bedrock-runtime")
+        bedrock_region = os.getenv("BEDROCK_REGION") or os.getenv("AWS_REGION", settings.AWS_REGION)
+        client = boto3.client("bedrock-runtime", region_name=bedrock_region)
         prompt = (
             "Rewrite this Indian Railways connection-rescue alert in crisp, clear, reassuring Hinglish "
             "(under 600 characters). Preserve ALL exact numbers, train numbers, platform numbers, "

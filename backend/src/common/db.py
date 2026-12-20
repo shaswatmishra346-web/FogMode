@@ -364,8 +364,17 @@ def get_repository():
     if use_mock and use_sqlite:
         from common.sqlite_repo import SQLiteRepository
 
-        default_db = Path(__file__).resolve().parent.parent.parent / "data" / "fog_mode.db"
-        db_path = os.getenv("SQLITE_DB_PATH", str(default_db))
+        backend_dir = Path(__file__).resolve().parent.parent.parent
+        project_root = backend_dir.parent
+        default_db = backend_dir / "data" / "fog_mode.db"
+        raw_db_path = os.getenv("SQLITE_DB_PATH", "").strip()
+        if raw_db_path:
+            candidate = Path(raw_db_path)
+            if not candidate.is_absolute():
+                candidate = (project_root / candidate).resolve()
+            db_path = str(candidate)
+        else:
+            db_path = str(default_db)
         if _SQLITE_SINGLETON is None or _SQLITE_SINGLETON_PATH != db_path:
             _SQLITE_SINGLETON = SQLiteRepository(db_path)
             _SQLITE_SINGLETON_PATH = db_path

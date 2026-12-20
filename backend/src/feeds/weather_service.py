@@ -10,6 +10,7 @@ Maps live visibility (meters) and WMO weather codes to IMD-aligned Indian Railwa
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 import urllib.parse
@@ -110,11 +111,38 @@ _WMO_LABELS: dict[int, str] = {
 
 def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = None) -> dict[str, Any]:
     """Classify visibility (m) & WMO code into IMD-aligned fog severity."""
-    code = int(weather_code) if weather_code is not None else 0
-    vis = float(visibility_m) if visibility_m is not None else 10000.0
+    try:
+        code = int(weather_code) if weather_code is not None else 0
+    except (TypeError, ValueError):
+        code = 0
     is_wmo_fog = code in (45, 48)
 
-    if vis < 200:
+    vis: Optional[float]
+    if visibility_m is None:
+        vis = None
+    else:
+        try:
+            parsed = float(visibility_m)
+            vis = max(0.0, parsed) if math.isfinite(parsed) else None
+        except (TypeError, ValueError):
+            vis = None
+
+    if vis is None and not is_wmo_fog:
+        return {
+            "fog_level": "UNKNOWN",
+            "fog_label": "Visibility unavailable",
+            "fog_label_hi": "दृश्यता उपलब्ध नहीं",
+            "is_fog": False,
+            "fog_mode": "CLEAR",
+            "severity": "watch",
+            "extra_transfer_min": 0.0,
+            "delay_velocity_per_min": 0.05,
+            "recommended_buffer_min": 10,
+            "delay_risk_note": "Weather service did not report visibility right now — rely on live train delay status.",
+            "delay_risk_note_hi": "मौसम सेवा से अभी दृश्यता डेटा नहीं मिला — लाइव ट्रेन देरी स्थिति देखें।",
+        }
+
+    if vis is not None and vis < 200:
         return {
             "fog_level": "VERY_DENSE_FOG",
             "fog_label": "Very Dense Fog",
@@ -122,10 +150,13 @@ def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = No
             "is_fog": True,
             "fog_mode": "FOG",
             "severity": "risk",
-            "delay_risk_note": "Severe fog (<200m visibility). Major train delays likely — add extra buffer & keep backup trains ready.",
-            "delay_risk_note_hi": "अत्यधिक घना कोहरा (200m से कम दृश्यता)। ट्रेनें काफी लेट हो सकती हैं — वैकल्पिक ट्रेन तैयार रखें।",
+            "extra_transfer_min": 1.5,
+            "delay_velocity_per_min": 0.30,
+            "recommended_buffer_min": 35,
+            "delay_risk_note": "Severe fog (<200m visibility). Major train delays likely (+1.5m platform buffer & +0.30m/min fog drift applied).",
+            "delay_risk_note_hi": "अत्यधिक घना कोहरा (200m से कम दृश्यता)। +1.5m प्लेटफ़ॉर्म बफ़र और +0.30m/min कोहरा ड्रिफ्ट सक्रिय।",
         }
-    if vis < 500:
+    if vis is not None and vis < 500:
         return {
             "fog_level": "DENSE_FOG",
             "fog_label": "Dense Fog",
@@ -133,10 +164,13 @@ def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = No
             "is_fog": True,
             "fog_mode": "FOG",
             "severity": "risk",
-            "delay_risk_note": "Dense fog (200–500m visibility). Trains typically slow down sharply — monitor delays closely.",
-            "delay_risk_note_hi": "घना कोहरा (200–500m दृश्यता)। ट्रेनें धीमी चल सकती हैं — देरी पर लगातार नज़र रखें।",
+            "extra_transfer_min": 1.5,
+            "delay_velocity_per_min": 0.22,
+            "recommended_buffer_min": 25,
+            "delay_risk_note": "Dense fog (200–500m visibility). Trains slow down sharply (+1.5m platform buffer & +0.22m/min fog drift applied).",
+            "delay_risk_note_hi": "घना कोहरा (200–500m दृश्यता)। +1.5m प्लेटफ़ॉर्म बफ़र और +0.22m/min कोहरा ड्रिफ्ट सक्रिय।",
         }
-    if vis < 1000:
+    if vis is not None and vis < 1000:
         return {
             "fog_level": "MODERATE_FOG",
             "fog_label": "Moderate Fog",
@@ -144,10 +178,13 @@ def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = No
             "is_fog": True,
             "fog_mode": "FOG",
             "severity": "watch",
-            "delay_risk_note": "Moderate fog (500–1000m visibility). Minor-to-moderate delays possible near this junction.",
-            "delay_risk_note_hi": "मध्यम कोहरा (500–1000m दृश्यता)। इस स्टेशन के पास हल्की से मध्यम देरी संभव है।",
+            "extra_transfer_min": 1.5,
+            "delay_velocity_per_min": 0.15,
+            "recommended_buffer_min": 15,
+            "delay_risk_note": "Moderate fog (500–1000m visibility). +1.5m platform buffer & +0.15m/min fog drift applied.",
+            "delay_risk_note_hi": "मध्यम कोहरा (500–1000m दृश्यता)। +1.5m प्लेटफ़ॉर्म बफ़र और +0.15m/min कोहरा ड्रिफ्ट सक्रिय।",
         }
-    if vis <= 2000 or is_wmo_fog:
+    if (vis is not None and vis <= 2000) or is_wmo_fog:
         return {
             "fog_level": "LIGHT_FOG",
             "fog_label": "Mist / Light Fog",
@@ -155,8 +192,11 @@ def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = No
             "is_fog": True,
             "fog_mode": "FOG",
             "severity": "watch",
-            "delay_risk_note": "Light fog or mist around the station. Watch for slow-downs, especially late night or early morning.",
-            "delay_risk_note_hi": "स्टेशन के आसपास हल्की धुंध/कोहरा है। रात या सुबह के समय हल्की देरी हो सकती है।",
+            "extra_transfer_min": 1.5,
+            "delay_velocity_per_min": 0.10,
+            "recommended_buffer_min": 10,
+            "delay_risk_note": "Light fog or mist around the station (+1.5m platform buffer & +0.10m/min fog drift applied).",
+            "delay_risk_note_hi": "हल्का कोहरा/धुंध (+1.5m प्लेटफ़ॉर्म बफ़र और +0.10m/min कोहरा ड्रिफ्ट सक्रिय)।",
         }
     return {
         "fog_level": "CLEAR",
@@ -165,8 +205,11 @@ def classify_fog(visibility_m: Optional[float], weather_code: Optional[int] = No
         "is_fog": False,
         "fog_mode": "CLEAR",
         "severity": "safe",
-        "delay_risk_note": "Good visibility right now — no fog-related slowdowns expected at this station.",
-        "delay_risk_note_hi": "अभी दृश्यता साफ़ है — इस स्टेशन पर कोहरे की वजह से देरी की संभावना कम है।",
+        "extra_transfer_min": 0.0,
+        "delay_velocity_per_min": 0.05,
+        "recommended_buffer_min": 0,
+        "delay_risk_note": "Good visibility right now — no fog-related slowdowns or extra buffer needed at this station.",
+        "delay_risk_note_hi": "अभी दृश्यता साफ़ है — इस स्टेशन पर कोहरे की वजह से अतिरिक्त बफ़र की ज़रूरत नहीं।",
     }
 
 
@@ -260,7 +303,12 @@ def get_station_fog_weather(raw_station: str, use_cache: bool = True) -> dict[st
             **fog_info,
         }
         with _CACHE_LOCK:
-            _WEATHER_CACHE[cache_key] = (time.monotonic() + _CACHE_TTL_SEC, result)
+            now_mono = time.monotonic()
+            if len(_WEATHER_CACHE) > 200:
+                expired = [k for k, (exp, _) in _WEATHER_CACHE.items() if now_mono >= exp]
+                for k in expired:
+                    _WEATHER_CACHE.pop(k, None)
+            _WEATHER_CACHE[cache_key] = (now_mono + _CACHE_TTL_SEC, result)
         return result
     except Exception:
         return {

@@ -1478,8 +1478,10 @@
       createLiveTrip();
     });
     document.getElementById("btn-connect-irctc")?.addEventListener("click", async () => {
-      const key = document.getElementById("in-irctc-key").value.trim();
+      const keyEl = document.getElementById("in-irctc-key");
       const st = document.getElementById("irctc-connect-status");
+      if (!keyEl || !st) return;
+      const key = keyEl.value.trim();
       st.classList.remove("hidden");
       if (!key) { st.textContent = "Paste your free irctc.dev API key first."; return; }
       st.textContent = "Connecting...";
