@@ -6,9 +6,26 @@ import sys
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist_timestamp(raw_ts: Any) -> str:
+    """Format an ISO UTC timestamp as readable IST (e.g. '20:00 IST (20 Dec)')."""
+    text = str(raw_ts or "").strip()
+    if not text:
+        return "TBD"
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        ist_dt = dt.astimezone(IST)
+        return ist_dt.strftime("%H:%M IST (%d %b)")
+    except ValueError:
+        return text.replace("T", " ").replace("+00:00", " UTC").replace("Z", " UTC")[:19]
 
 SRC_DIR = str(Path(__file__).resolve().parent.parent)
 if SRC_DIR not in sys.path:
@@ -54,7 +71,7 @@ def format_alert_message(detail: dict[str, Any]) -> tuple[str, str]:
 
     tdr_str = ""
     if tdr_deadline:
-        clean_tdr = str(tdr_deadline).replace("T", " ").replace("+00:00", " UTC").replace("Z", " UTC")[:19]
+        clean_tdr = _format_ist_timestamp(tdr_deadline)
         tdr_str = (
             f"\nIRCTC TDR Refund Deadline (Linked PNR): {clean_tdr}"
             if lang == "en"
@@ -85,7 +102,7 @@ def format_alert_message(detail: dict[str, Any]) -> tuple[str, str]:
     if next_services:
         lines = []
         for svc in next_services:
-            dep_str = str(svc["departure_time"]).replace("T", " ").replace("+00:00", " UTC").replace("Z", " UTC")
+            dep_str = _format_ist_timestamp(svc["departure_time"])
             lines.append(
                 f"- Train {svc['train_id']} ({svc['train_name']}) at {dep_str}, "
                 f"Plat {svc.get('platform') or 'TBD'} ({svc['wait_minutes']}m wait, {svc['confidence_pct']}% confidence)"
