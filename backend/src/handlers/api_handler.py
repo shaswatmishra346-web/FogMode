@@ -490,10 +490,32 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
     if method == "OPTIONS":
         return _json_response(200, {"ok": True})
 
+    if method == "GET" and raw_path == "/logo.png":
+        logo_file = _find_static_file("logo.png")
+        if logo_file:
+            import base64
+
+            return {
+                "statusCode": 200,
+                "headers": {"Content-Type": "image/png", "Cache-Control": "public, max-age=86400"},
+                "body": base64.b64encode(logo_file.read_bytes()).decode("ascii"),
+                "isBase64Encoded": True,
+            }
+
     if method == "GET" and raw_path == "/favicon.ico":
+        logo_file = _find_static_file("logo.png")
+        if logo_file:
+            import base64
+
+            return {
+                "statusCode": 200,
+                "headers": {"Content-Type": "image/png", "Cache-Control": "public, max-age=86400"},
+                "body": base64.b64encode(logo_file.read_bytes()).decode("ascii"),
+                "isBase64Encoded": True,
+            }
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            '<rect width="32" height="32" rx="8" fill="#1D4ED8"/>'
+            '<rect width="32" height="32" rx="8" fill="#0B2D52"/>'
             '<rect x="7" y="6" width="18" height="17" rx="3" fill="none" stroke="#fff" stroke-width="2.2"/>'
             '<path d="M7 14h18M16 6v8M11 24l-2 3M21 24l2 3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'
             '</svg>'

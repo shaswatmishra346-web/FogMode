@@ -298,11 +298,22 @@ def stations(q: Optional[str] = Query(default=None)):
     return get_stations_payload(q=q)
 
 
+@app.get("/logo.png", include_in_schema=False)
+def serve_logo_png():
+    logo_file = STATIC_DIR / "logo.png"
+    if logo_file.exists():
+        return FileResponse(logo_file, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    raise HTTPException(status_code=404, detail="Logo not found")
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
+    logo_file = STATIC_DIR / "logo.png"
+    if logo_file.exists():
+        return FileResponse(logo_file, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-        '<rect width="32" height="32" rx="8" fill="#1D4ED8"/>'
+        '<rect width="32" height="32" rx="8" fill="#0B2D52"/>'
         '<rect x="7" y="6" width="18" height="17" rx="3" fill="none" stroke="#fff" stroke-width="2.2"/>'
         '<path d="M7 14h18M16 6v8M11 24l-2 3M21 24l2 3" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'
         '</svg>'

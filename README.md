@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌫️ Fog Mode
+<img src="assets/logo.png" alt="Fog Mode Logo" width="132" />
+
+# Fog Mode
 
 ### Real-Time Connecting-Train Rescue Engine for Indian Railways
 

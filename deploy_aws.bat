@@ -51,6 +51,7 @@ echo [1/3] Syncing latest Passenger UI and Judge Demo HTML into backend\src\stat
 if not exist "backend\src\static" mkdir "backend\src\static"
 copy /Y "backend\static\index.html" "backend\src\static\index.html" >nul
 copy /Y "backend\static\advanced.html" "backend\src\static\advanced.html" >nul
+if exist "backend\static\logo.png" copy /Y "backend\static\logo.png" "backend\src\static\logo.png" >nul
 
 echo [2/3] Building AWS Lambda functions (sam build %BUILD_FLAGS%)...
 sam build %BUILD_FLAGS%
