@@ -1,0 +1,1532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fog Mode — Rail Connection Rescue</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html, body {
+      margin: 0; padding: 0;
+      background: #F8FAFC;
+      color: #0F172A;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .tab-active {
+      background: #0F172A;
+      color: #FFFFFF;
+    }
+    .tab-idle {
+      color: #475569;
+    }
+    .tab-idle:hover {
+      background: #F1F5F9;
+      color: #0F172A;
+    }
+    .pill-active {
+      background: #EFF6FF;
+      border-color: #2563EB;
+      color: #1D4ED8;
+    }
+    .pill-idle {
+      background: #FFFFFF;
+      border-color: #E2E8F0;
+      color: #475569;
+    }
+    .pill-idle:hover {
+      border-color: #CBD5E1;
+      color: #0F172A;
+    }
+    .pipe-lit {
+      border-color: #2563EB !important;
+      background: #EFF6FF !important;
+      color: #1D4ED8 !important;
+    }
+    .pipe-alert {
+      border-color: #DC2626 !important;
+      background: #FEF2F2 !important;
+      color: #B91C1C !important;
+    }
+    #viewport-3d canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      cursor: grab;
+    }
+    #viewport-3d canvas:active { cursor: grabbing; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+<div style="background:#0B2D52;color:#FFFFFF;padding:10px 20px;font-family:system-ui,sans-serif;font-size:13px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+  <div><strong>DEMO / TECHNICAL VIEW</strong> &mdash; Judge &amp; developer diagnostics (charts, stress lab, backtest, benchmark). For ordinary passengers, use the main app.</div>
+  <a href="/" style="color:#FFFFFF;font-weight:700;text-decoration:underline;">&larr; Back to Passenger App</a>
+</div>
+
+  <!-- CLEAN TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm tracking-tight">FM</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 text-base tracking-tight">Fog Mode</span>
+            <span id="badge-status" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">API Connected</span>
+            <span id="badge-data-source" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">Simulated feed</span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block">Proactive Rail Connection Rescue</p>
+        </div>
+      </div>
+
+      <!-- 3 Clean View Tabs -->
+      <nav class="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl border border-slate-200/80">
+        <button type="button" data-tab="monitor" class="nav-tab tab-active px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Live Monitor</button>
+        <button type="button" data-tab="analytics" class="nav-tab tab-idle px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Plan B &amp; Stress Lab</button>
+        <button type="button" data-tab="benchmarks" class="nav-tab tab-idle px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">Backtest &amp; Proof</button>
+      </nav>
+
+      <!-- Mode Toggle + Live/Demo Controls -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <button type="button" id="mode-real" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white transition">Real Train</button>
+          <button type="button" id="mode-demo" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition">Demo Sim</button>
+        </div>
+        <div id="sim-playback-controls" class="hidden items-center gap-1.5">
+          <button type="button" id="btn-play" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition shadow-sm">Play Live</button>
+          <button type="button" id="btn-step" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition">Step</button>
+          <button type="button" id="btn-reset" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-500 font-medium text-xs transition">Reset</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- SCENARIO PILL BAR (shown in Demo Sim mode) -->
+    <div id="scenario-bar" class="hidden flex-wrap items-center justify-between gap-3">
+      <div id="scenario-tabs" class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-sc="winter_fog_cascade" class="sc-btn pill-active px-3 py-1.5 rounded-full text-xs font-semibold border transition">Winter Fog</button>
+        <button type="button" data-sc="patchy_signal_dropout" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Patchy GPS</button>
+        <button type="button" data-sc="platform_swap_crunch" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Platform Swap</button>
+        <button type="button" data-sc="backup_train_escalation" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Backup Cancelled</button>
+        <button type="button" data-sc="mutual_fog_recovery" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Both Delayed</button>
+        <button type="button" data-sc="leg2_cancelled_stranded" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Last Train Risk</button>
+        <button type="button" data-sc="live_irctc" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Live IRCTC</button>
+      </div>
+      <div class="mono text-xs text-slate-500 flex items-center gap-2">
+        <span id="badge-antispam" class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">0 False Alarms Blocked</span>
+      </div>
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- TAB 1: LIVE MONITOR (CLEAN 2-COLUMN HERO LAYOUT)      -->
+    <!-- ===================================================== -->
+    <section id="view-monitor" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN (8 cols): 3D Stage + Delay Simulator + Monte Carlo Summary -->
+      <div class="lg:col-span-8 space-y-5">
+
+        <!-- 3D Station Diorama Card -->
+        <div class="card overflow-hidden">
+          <div class="relative h-[380px] sm:h-[420px] bg-slate-900">
+            <div id="viewport-3d" class="absolute inset-0"></div>
+
+            <!-- Minimal Top-Left Status Pills -->
+            <div class="absolute top-4 left-4 z-10 flex items-center gap-2 pointer-events-none">
+              <span id="stage-state" class="mono text-xs font-bold px-3 py-1 rounded-full bg-emerald-500 text-white shadow">GREEN · SAFE</span>
+              <span id="stage-fresh" class="mono text-xs font-medium px-2.5 py-1 rounded-full bg-slate-900/80 text-slate-100 backdrop-blur border border-white/15">LIVE GPS</span>
+            </div>
+
+            <!-- Minimal Top-Right Camera Switcher -->
+            <div class="absolute top-4 right-4 z-10 flex items-center gap-1 bg-slate-900/75 p-1 rounded-lg backdrop-blur border border-white/15">
+              <button type="button" data-cam="overview" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-white text-slate-900">Overview</button>
+              <button type="button" data-cam="bridge" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white">Footbridge</button>
+              <button type="button" data-cam="train1" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white">Train 1</button>
+            </div>
+
+            <!-- Subtle Bottom Telemetry Bar -->
+            <div class="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 px-4 py-2 text-white mono text-xs">
+              <div class="flex flex-wrap items-center gap-4">
+                <span id="hud-t1" class="text-sky-300 font-semibold">12180 (+2.0m)</span>
+                <span id="hud-xfer" class="text-amber-300">Plat 3 → 5 (5.5m)</span>
+                <span id="hud-slack" class="text-emerald-300 font-semibold">Slack +10.4m</span>
+              </div>
+              <span class="text-slate-400">Poll <strong id="mc-poll-pill" class="text-white">15m</strong> · Tick <strong id="stage-tick" class="text-white">0</strong></span>
+            </div>
+          </div>
+
+          <!-- Clean One-Click Delay Simulator Bar (shown in Demo Sim mode) -->
+          <div id="delay-sim-bar" class="hidden px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-slate-600">Delay Simulator</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="sim-plus10" class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-800 text-xs font-semibold transition">+10 min</button>
+              <button type="button" id="sim-plus30" class="px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 border border-slate-200 hover:border-red-300 text-red-700 text-xs font-semibold transition">+30 min</button>
+              <button type="button" id="sim-stale" class="px-3 py-1.5 rounded-lg bg-white hover:bg-orange-50 border border-slate-200 hover:border-orange-300 text-orange-700 text-xs font-semibold transition">Data Goes Stale</button>
+              <button type="button" id="sim-recover" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-emerald-700 text-xs font-semibold transition">Train Recovers</button>
+              <button type="button" id="sim-crowd" class="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-blue-700 text-xs font-semibold transition">Crowd Signal</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Decision Deadline & Recommended Action Banner (Feature 4.1) -->
+        <div id="deadline-banner" class="card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-blue-600">
+          <div class="flex items-center gap-3 min-w-0">
+            <span id="action-badge" class="mono text-xs font-extrabold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">STAY</span>
+            <div class="min-w-0">
+              <div id="deadline-msg" class="text-xs font-bold text-slate-900">Computing point-of-no-return decision window...</div>
+              <div id="action-reason" class="text-[11px] text-slate-500 truncate">Evaluating Plan A vs Plan B expected arrival.</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="deadline-countdown" class="mono text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">—</span>
+            <span id="hist-source-pill" class="mono text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">Simulated baseline</span>
+          </div>
+        </div>
+
+        <!-- Monte Carlo Risk & Bell Curve Card -->
+        <div class="card p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div class="md:col-span-4 space-y-2 md:border-r md:border-slate-100 md:pr-5">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Connection Probability</div>
+            <div class="flex items-baseline gap-2.5">
+              <span id="big-make" class="mono text-4xl font-extrabold text-emerald-600">99%</span>
+              <span id="mc-status-pill" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">GREEN</span>
+            </div>
+            <div class="mono text-xs text-slate-500">
+              Confidence Band: <strong id="mc-band" class="text-slate-800">95% – 100%</strong>
+            </div>
+            <div class="mono text-[11px] text-slate-400">
+              1,000 Monte Carlo samples · Trend: <span id="mc-trend-pill" class="text-slate-700 font-semibold">STABLE</span>
+            </div>
+          </div>
+
+          <div class="md:col-span-8 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-700">Simulated Slack Distribution</span>
+              <span id="bell-meta" class="mono text-xs text-slate-500">μ=+10.4m · σ=2.5m</span>
+            </div>
+            <canvas id="bell-curve" width="440" height="96" class="w-full h-[96px] rounded-lg bg-slate-50 border border-slate-100"></canvas>
+            <p id="decision-text" class="text-xs text-slate-600 leading-relaxed">Connecting to Fog Mode risk engine...</p>
+          </div>
+        </div>
+
+        <!-- Stay vs Switch Expected-Arrival Comparison (Feature 4.2) -->
+        <div id="stay-vs-switch-card" class="card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Stay vs. Switch Comparison</span>
+            <span id="cost-gate-pill" class="mono text-[11px] text-slate-500">Cost gate: P(miss) &gt; 17%</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1">
+              <div class="flex items-center justify-between">
+                <span id="svs-a-label" class="text-xs font-bold text-slate-800">Plan A — Stay</span>
+                <span id="svs-a-prob" class="mono text-xs font-extrabold text-emerald-700">99%</span>
+              </div>
+              <div class="mono text-[11px] text-slate-600">Expected home: <strong id="svs-a-exp" class="text-slate-900">—</strong> · P90 worst-case: <strong id="svs-a-p90" class="text-slate-900">—</strong></div>
+            </div>
+            <div class="rounded-xl border border-blue-200/80 bg-blue-50/40 p-3.5 space-y-1">
+              <div class="flex items-center justify-between">
+                <span id="svs-b-label" class="text-xs font-bold text-blue-900">Plan B — Switch</span>
+                <span id="svs-b-prob" class="mono text-xs font-extrabold text-blue-700">94%</span>
+              </div>
+              <div class="mono text-[11px] text-slate-600">Expected home: <strong id="svs-b-exp" class="text-slate-900">—</strong> · P90 worst-case: <strong id="svs-b-p90" class="text-slate-900">—</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next Recommended Service & Plan B Strip -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="card p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Next Viable Service</span>
+              <span id="hud-backup-conf" class="mono text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">97% match</span>
+            </div>
+            <div id="hud-backup-title" class="text-sm font-bold text-slate-900">Train 11109 · Jhansi-Lucknow Intercity</div>
+            <p id="hud-backup-sub" class="text-xs text-slate-500">Checking connecting timetable...</p>
+          </div>
+          <div class="card p-4 space-y-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-600">Plan B Early-Alight Route</div>
+            <p id="planb-text" class="text-xs text-slate-700 leading-relaxed">Precomputing early-alight corridor fallback...</p>
+          </div>
+        </div>
+
+        <!-- Subtle AWS Serverless Pipeline Footer -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-400">
+          <span class="font-medium">AWS Serverless Pipeline</span>
+          <div class="flex flex-wrap items-center gap-1.5 mono text-[11px]">
+            <span id="p-eb" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 transition">EventBridge</span>
+            <span>→</span>
+            <span id="p-lam" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 transition">Lambda</span>
+            <span>→</span>
+            <span id="p-ddb" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 transition">DynamoDB</span>
+            <span>→</span>
+            <span id="p-sns" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 transition">SNS / Twilio</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN (4 cols): Trip Setup Form + Live Alert Feed -->
+      <aside class="lg:col-span-4 space-y-5">
+
+        <!-- Trip & Alert Configuration Card (Real Train Entry) -->
+        <div class="card p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Your Real Train Journey</h2>
+              <p class="text-[11px] text-slate-500">Enter your 5-digit train numbers &amp; timetable</p>
+            </div>
+            <button type="button" id="btn-apply-trip" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition shadow-sm">Check Risk</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="in-leg1" class="block text-[11px] font-medium text-slate-600 mb-1">Leg 1 Train No.</label>
+              <input id="in-leg1" type="text" placeholder="e.g. 12004" value="12180" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="in-arr-time" class="block text-[11px] font-medium text-slate-600 mb-1">Leg 1 Arrival</label>
+              <input id="in-arr-time" type="time" value="18:22" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="in-leg2" class="block text-[11px] font-medium text-slate-600 mb-1">Leg 2 Train No.</label>
+              <input id="in-leg2" type="text" placeholder="e.g. 12420" value="12380" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="in-dep-time" class="block text-[11px] font-medium text-slate-600 mb-1">Leg 2 Departure</label>
+              <input id="in-dep-time" type="time" value="18:40" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="in-station" class="block text-[11px] font-medium text-slate-600 mb-1">Interchange Hub</label>
+              <select id="in-station" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500">
+                <option value="CNB" selected>Kanpur (CNB)</option>
+                <option value="NDLS">New Delhi (NDLS)</option>
+                <option value="LKO">Lucknow (LKO)</option>
+                <option value="PRYJ">Prayagraj (PRYJ)</option>
+                <option value="AGC">Agra Cantt (AGC)</option>
+              </select>
+            </div>
+            <div>
+              <label for="in-dest" class="block text-[11px] font-medium text-slate-600 mb-1">Final Destination</label>
+              <input id="in-dest" type="text" value="Lucknow Jn (LKO)" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="in-p1" class="block text-[11px] font-medium text-slate-600 mb-1">Leg 1 Plat</label>
+              <input id="in-p1" type="text" value="3" placeholder="3" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="in-manual-delay" class="block text-[11px] font-medium text-slate-600 mb-1">Current Delay (m)</label>
+              <input id="in-manual-delay" type="number" min="0" max="240" placeholder="Auto / 12" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="in-mob" class="block text-[11px] font-medium text-slate-600 mb-1">Profile</label>
+              <select id="in-mob" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500">
+                <option value="fast">Fast (0.8x)</option>
+                <option value="standard" selected>Std (1.0x)</option>
+                <option value="luggage">Luggage</option>
+                <option value="senior">Senior</option>
+                <option value="wheelchair">Wheelchair</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 text-[11px] text-slate-600">Server-side API keys are configured in <code>.env</code> (never entered in the browser).</div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="in-channel" class="block text-xs font-medium text-slate-600 mb-1">Alert Channel</label>
+              <select id="in-channel" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500">
+                <option value="twilio_whatsapp">Twilio WhatsApp</option>
+                <option value="twilio_sms">Twilio SMS</option>
+                <option value="email" selected>AWS SNS / Local</option>
+              </select>
+            </div>
+            <div>
+              <label for="in-lang" class="block text-xs font-medium text-slate-600 mb-1">Alert Language</label>
+              <select id="in-lang" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500">
+                <option value="en" selected>English</option>
+                <option value="hi">Hindi / Hinglish</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="in-phone" class="block text-xs font-medium text-slate-600 mb-1">Phone (+91...) or Email</label>
+            <div class="flex gap-2">
+              <input id="in-phone" type="text" placeholder="+919256289094" value="+919256289094" class="mono flex-1 min-w-0 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+              <button type="button" id="btn-test-alert" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition whitespace-nowrap">Send Test</button>
+            </div>
+            <div id="test-status" class="text-[11px] mono text-slate-500 mt-1.5 hidden"></div>
+          </div>
+        </div>
+
+        <!-- Passenger Alert Inbox Card -->
+        <div class="card p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">Passenger Notifications</h2>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-preview-alert" class="px-2.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition">Preview Alert</button>
+              <span id="phone-count" class="mono text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full">0 sent</span>
+            </div>
+          </div>
+          <div id="alert-preview-box" class="hidden rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-blue-800">
+              <span>Exact Alert Preview (No SMS/WhatsApp Sent)</span>
+              <button type="button" id="btn-close-preview" class="text-slate-500 hover:text-slate-800">Close</button>
+            </div>
+            <div id="preview-subject" class="text-xs font-bold text-slate-900"></div>
+            <pre id="preview-body" class="mono text-[10px] text-slate-700 whitespace-pre-wrap leading-snug"></pre>
+          </div>
+          <div id="phone-screen" class="min-h-[150px] max-h-[270px] overflow-y-auto space-y-2.5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 text-center">
+              <div class="text-xs font-semibold text-slate-700">No Alerts Dispatched</div>
+              <p class="text-xs text-slate-500 mt-1">Click Play Live or +30 min to trigger a real risk alert.</p>
+            </div>
+          </div>
+        </div>
+
+      </aside>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 2: PLAN B, STRESS LAB & ESCALATION                -->
+    <!-- ===================================================== -->
+    <section id="view-analytics" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left: Interactive Edge-Case Stress Controls -->
+      <div class="lg:col-span-5 card p-6 space-y-5">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Real-World Stress Controls</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Adjust live delay, staleness, platform friction, and custom thresholds.</p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">Leg 1 Arrival Delay</span>
+              <span id="lbl-delay" class="mono font-bold text-blue-600">2.0m</span>
+            </div>
+            <input id="in-delay" type="range" min="0" max="45" value="2" class="w-full accent-blue-600 cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">Leg 2 Delay (Mutual Fog)</span>
+              <span id="lbl-delay2" class="mono font-bold text-emerald-600">0.0m</span>
+            </div>
+            <input id="in-delay2" type="range" min="0" max="30" value="0" class="w-full accent-emerald-600 cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium text-slate-700">GPS Signal Staleness</span>
+              <span id="lbl-stale" class="mono font-bold text-amber-600">1m</span>
+            </div>
+            <input id="in-stale" type="range" min="0" max="24" value="1" class="w-full accent-amber-600 cursor-pointer" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="in-plat2" class="block text-xs font-medium text-slate-600 mb-1">Leg 2 Platform</label>
+              <select id="in-plat2" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs">
+                <option value="3">Plat 3 (Same · 1.5m)</option>
+                <option value="5" selected>Plat 5 (Bridge · 5.5m)</option>
+                <option value="9">Plat 9 (Far · 8.5m)</option>
+                <option value="TBD">Unannounced (TBD)</option>
+              </select>
+            </div>
+            <div>
+              <label for="in-coach" class="block text-xs font-medium text-slate-600 mb-1">Coach Position</label>
+              <select id="in-coach" class="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs">
+                <option value="middle" selected>Middle (Near FOB)</option>
+                <option value="front">Front (+2.0m walk)</option>
+                <option value="rear">Rear (+2.0m walk)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="in-green-th" class="block text-xs font-medium text-slate-600 mb-1">Custom GREEN (%)</label>
+              <input id="in-green-th" type="number" min="55" max="95" value="80" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label for="in-family" class="block text-xs font-medium text-slate-600 mb-1">Family Contact</label>
+              <input id="in-family" type="text" placeholder="+9198XXXXXXXX" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+              <input id="chk-cancel2" type="checkbox" class="accent-red-600" /> Leg 2 Cancelled
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+              <input id="chk-luggage" type="checkbox" class="accent-amber-600" /> Heavy Luggage (+2m)
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+              <input id="chk-fob" type="checkbox" class="accent-amber-600" /> Lift/FOB Outage (+3m)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Decision Trace + CRITICAL Escalation + IRCTC TDR + P2 Learning -->
+      <div class="lg:col-span-7 space-y-5">
+        <div class="card p-5 space-y-2.5">
+          <h3 class="text-sm font-bold text-slate-900">Mathematical Decision Gate Trace</h3>
+          <ul id="decision-trace" class="mono text-xs text-slate-600 space-y-1.5 leading-relaxed"></ul>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="card p-5 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">IRCTC 3-Hr TDR Window</h3>
+              <span id="tdr-badge" class="mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">STANDBY</span>
+            </div>
+            <p id="tdr-text" class="text-xs text-slate-600 leading-relaxed">If connection risk crosses threshold, Fog Mode calculates your 3-hour IRCTC Linked-PNR TDR refund deadline automatically.</p>
+          </div>
+
+          <div class="card p-5 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Last-Train Escalation</h3>
+              <button type="button" id="btn-play-hindi" class="hidden px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold">Play Hindi Voice</button>
+            </div>
+            <p id="crit-text" class="text-xs text-slate-600 leading-relaxed">Standby — triggers SMS → Hindi Voice Call (Polly/Connect) → Family Member Alert when no later train exists today.</p>
+          </div>
+        </div>
+
+        <!-- P2 Post-Trip Learning Card -->
+        <div class="card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Personal Walking Speed Learning (P2)</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Did you make your connection? Fog Mode adapts future transfer estimates to your pace.</p>
+            <div id="fb-status" class="text-xs mono text-blue-600 font-semibold mt-1 hidden"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-fb-yes" class="px-4 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-semibold transition">Yes, I Made It</button>
+            <button type="button" id="btn-fb-no" class="px-4 py-2 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold transition">No, Missed It</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== -->
+    <!-- TAB 3: BACKTEST & JUDGE BENCHMARK PROOF               -->
+    <!-- ===================================================== -->
+    <section id="view-benchmarks" class="hidden space-y-6">
+      <!-- Historical Backtest Card -->
+      <div class="card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2"><h2 class="text-base font-bold text-slate-900">Backtest Replay (25 Winter-Fog Trips)</h2><span id="bt-source-pill" class="mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Simulated replay</span></div>
+            <p id="bt-headline" class="text-xs text-emerald-700 font-medium mt-0.5">Loading 25-trip replay...</p>
+          </div>
+          <button type="button" id="btn-rerun-bt" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Re-run Backtest</button>
+        </div>
+
+        <div id="bt-kpis" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+
+        <div class="overflow-x-auto max-h-[260px] overflow-y-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-500 mono text-[11px]">
+              <tr>
+                <th class="py-2.5 px-4">Trip</th>
+                <th class="py-2.5 px-4">Route</th>
+                <th class="py-2.5 px-4">Outcome</th>
+                <th class="py-2.5 px-4">Warning Lead</th>
+                <th class="py-2.5 px-4">Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="bt-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Calibration Curve & Brier Score (Feature 4.4) -->
+      <div class="card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-slate-900">Probability Calibration &amp; Brier Score</h2>
+              <span id="cal-source-pill" class="mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Simulated</span>
+            </div>
+            <p id="cal-label" class="text-xs text-slate-500 mt-0.5">Predicted connection probability buckets vs. observed success rate.</p>
+          </div>
+          <div class="flex items-center gap-3 mono text-xs">
+            <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">Brier: <strong id="cal-brier" class="text-slate-900">—</strong></div>
+            <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">ECE: <strong id="cal-ece" class="text-slate-900">—</strong></div>
+            <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">N: <strong id="cal-samples" class="text-slate-900">—</strong></div>
+          </div>
+        </div>
+        <div id="cal-chart" class="w-full overflow-x-auto"></div>
+      </div>
+
+      <!-- Fog Mode vs Naive Delay App Benchmark -->
+      <div class="card p-6 space-y-5">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Fog Mode vs. Naive Delay Threshold App</h2>
+          <p id="bench-sub" class="text-xs text-slate-500 mono mt-0.5">Comparing across all 6 winter-fog edge-case scenarios...</p>
+        </div>
+
+        <div id="bench-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 mono text-[11px]">
+              <tr>
+                <th class="py-2.5 px-4">Scenario</th>
+                <th class="py-2.5 px-4">Fog Mode</th>
+                <th class="py-2.5 px-4">Naive App (&ge;10m)</th>
+                <th class="py-2.5 px-4">Final State</th>
+              </tr>
+            </thead>
+            <tbody id="bench-rows" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CLEAN THREE.JS 3D WINTER RAIL INTERCHANGE DIORAMA
+    // =========================================================================
+    let scene, camera, renderer, train1Group, train2Group, backupGroup, fogRing, walkDot, walkLine, snowPoints;
+    const visual = {
+      train1TargetX: -14, train2TargetZ: 2.2, walkSpanZ: 2.2,
+      uncertaintyScaleX: 1.0, uncertaintyColor: 0x38bdf8,
+      train2Color: 0x10b981, fogDensity: 0.012, backupGlow: 0.15,
+    };
+    const camOrbit = {
+      theta: 0.52, phi: 1.04, radius: 25,
+      targetTheta: 0.52, targetPhi: 1.04, targetRadius: 25,
+      look: new THREE.Vector3(0, 1.0, 1.5),
+      targetLook: new THREE.Vector3(0, 1.0, 1.5),
+      dragging: false, lx: 0, ly: 0,
+    };
+
+    function init3D() {
+      const container = document.getElementById("viewport-3d");
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.FogExp2(0x0f172a, 0.012);
+
+      camera = new THREE.PerspectiveCamera(44, container.clientWidth / container.clientHeight, 0.1, 140);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.shadowMap.enabled = true;
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xcbd5e1, 0.65));
+      const dir = new THREE.DirectionalLight(0xe0f2fe, 1.0);
+      dir.position.set(16, 26, 14);
+      dir.castShadow = true;
+      scene.add(dir);
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(90, 60),
+        new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      function addTrack(z) {
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 });
+        [-0.45, 0.45].forEach((off) => {
+          const r = new THREE.Mesh(new THREE.BoxGeometry(58, 0.1, 0.08), railMat);
+          r.position.set(0, 0.08, z + off);
+          scene.add(r);
+        });
+      }
+      function addPlatform(z, len = 30) {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(len, 0.45, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+        );
+        p.position.set(0, 0.22, z);
+        p.receiveShadow = true;
+        scene.add(p);
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(len, 0.04, 0.12),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+        );
+        strip.position.set(0, 0.46, z - 1.0);
+        scene.add(strip);
+      }
+
+      addTrack(-4.2); addPlatform(-2.5);
+      addTrack(2.2);  addPlatform(3.9);
+      addTrack(7.4);  addPlatform(9.1);
+
+      // Footbridge
+      const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.4, roughness: 0.45 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.24, 15.5), bridgeMat);
+      deck.position.set(-2.0, 3.3, 2.5);
+      scene.add(deck);
+      [-3.0, 2.5, 8.2].forEach((pz) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.3, 12), bridgeMat);
+        pillar.position.set(-2.0, 1.65, pz);
+        scene.add(pillar);
+      });
+
+      function makeTrain(colorHex) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(6.8, 1.25, 1.1),
+          new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.35 })
+        );
+        body.position.y = 0.78;
+        g.add(body);
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(6.84, 0.14, 1.12),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+        );
+        stripe.position.y = 1.05;
+        g.add(stripe);
+        return g;
+      }
+
+      train1Group = makeTrain(0x2563eb);
+      train1Group.position.set(-14, 0, -4.2);
+      scene.add(train1Group);
+
+      fogRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.7, 2.4, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.38 })
+      );
+      fogRing.rotation.x = -Math.PI / 2;
+      fogRing.position.y = 0.14;
+      train1Group.add(fogRing);
+
+      train2Group = makeTrain(0x10b981);
+      train2Group.position.set(5.5, 0, 2.2);
+      scene.add(train2Group);
+
+      backupGroup = makeTrain(0x06b6d4);
+      backupGroup.position.set(13.5, 0, 7.4);
+      scene.add(backupGroup);
+
+      walkLine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.08, 6.2),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.85 })
+      );
+      walkLine.position.set(-2.0, 3.48, -0.5);
+      scene.add(walkLine);
+
+      walkDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      walkDot.position.set(-2.0, 3.7, -3.5);
+      scene.add(walkDot);
+
+      const snowGeo = new THREE.BufferGeometry();
+      const pos = [];
+      for (let i = 0; i < 420; i++) pos.push((Math.random() - 0.5) * 60, Math.random() * 14, (Math.random() - 0.5) * 40);
+      snowGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      snowPoints = new THREE.Points(
+        snowGeo,
+        new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.16, transparent: true, opacity: 0.4 })
+      );
+      scene.add(snowPoints);
+
+      const dom = renderer.domElement;
+      dom.addEventListener("pointerdown", (e) => { camOrbit.dragging = true; camOrbit.lx = e.clientX; camOrbit.ly = e.clientY; });
+      window.addEventListener("pointerup", () => { camOrbit.dragging = false; });
+      window.addEventListener("pointermove", (e) => {
+        if (!camOrbit.dragging) return;
+        camOrbit.targetTheta -= (e.clientX - camOrbit.lx) * 0.007;
+        camOrbit.targetPhi = Math.max(0.45, Math.min(1.42, camOrbit.targetPhi - (e.clientY - camOrbit.ly) * 0.006));
+        camOrbit.lx = e.clientX; camOrbit.ly = e.clientY;
+      });
+      dom.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        camOrbit.targetRadius = Math.max(12, Math.min(40, camOrbit.targetRadius + e.deltaY * 0.02));
+      }, { passive: false });
+
+      window.addEventListener("resize", () => {
+        if (!container.clientWidth) return;
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        train1Group.position.x += (visual.train1TargetX - train1Group.position.x) * 0.08;
+        train2Group.position.z += (visual.train2TargetZ - train2Group.position.z) * 0.08;
+        train2Group.children[0].material.color.lerp(new THREE.Color(visual.train2Color), 0.1);
+        fogRing.scale.x += (visual.uncertaintyScaleX - fogRing.scale.x) * 0.1;
+        fogRing.scale.y = 1.0 + Math.sin(t * 2.8) * 0.06;
+        fogRing.material.color.lerp(new THREE.Color(visual.uncertaintyColor), 0.12);
+        scene.fog.density += (visual.fogDensity - scene.fog.density) * 0.06;
+
+        const span = Math.max(0.8, Math.abs(visual.walkSpanZ - (-3.6)));
+        walkLine.scale.z = span / 6.2;
+        walkLine.position.z = (-3.6 + visual.walkSpanZ) / 2;
+        walkDot.position.z = -3.6 + ((t * 0.5) % 1.0) * (visual.walkSpanZ - (-3.6));
+
+        const arr = snowPoints.geometry.attributes.position.array;
+        for (let i = 1; i < arr.length; i += 3) {
+          arr[i] -= 0.025;
+          if (arr[i] < 0) arr[i] = 14;
+        }
+        snowPoints.geometry.attributes.position.needsUpdate = true;
+
+        camOrbit.theta += (camOrbit.targetTheta - camOrbit.theta) * 0.08;
+        camOrbit.phi += (camOrbit.targetPhi - camOrbit.phi) * 0.08;
+        camOrbit.radius += (camOrbit.targetRadius - camOrbit.radius) * 0.08;
+        camOrbit.look.lerp(camOrbit.targetLook, 0.08);
+        camera.position.set(
+          camOrbit.look.x + camOrbit.radius * Math.sin(camOrbit.phi) * Math.sin(camOrbit.theta),
+          camOrbit.look.y + camOrbit.radius * Math.cos(camOrbit.phi),
+          camOrbit.look.z + camOrbit.radius * Math.sin(camOrbit.phi) * Math.cos(camOrbit.theta)
+        );
+        camera.lookAt(camOrbit.look);
+        renderer.render(scene, camera);
+      }
+      animate();
+    }
+
+    // =========================================================================
+    // 2. LIVE BACKEND INTEGRATION & CLEAN TAB MANAGEMENT
+    // =========================================================================
+    let currentTripId = null;
+    let appMode = "real"; // "real" (Real Train Mode default) or "demo" (Demo Simulator)
+    let currentScenario = "live_irctc";
+    let autoPlayTimer = null;
+    let prevAlertCount = 0;
+
+    function setAppMode(mode) {
+      appMode = mode;
+      const isDemo = mode === "demo";
+      document.getElementById("mode-real").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold transition " + (!isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
+      document.getElementById("mode-demo").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold transition " + (isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
+      const scBar = document.getElementById("scenario-bar");
+      const simBar = document.getElementById("delay-sim-bar");
+      const pbCtrl = document.getElementById("sim-playback-controls");
+      if (isDemo) {
+        scBar.classList.remove("hidden"); scBar.classList.add("flex");
+        simBar.classList.remove("hidden"); simBar.classList.add("flex");
+        pbCtrl.classList.remove("hidden"); pbCtrl.classList.add("flex");
+        if (currentScenario === "live_irctc") currentScenario = "winter_fog_cascade";
+      } else {
+        stopAutoPlay();
+        scBar.classList.add("hidden"); scBar.classList.remove("flex");
+        simBar.classList.add("hidden"); simBar.classList.remove("flex");
+        pbCtrl.classList.add("hidden"); pbCtrl.classList.remove("flex");
+        currentScenario = "live_irctc";
+      }
+      createLiveTrip();
+    }
+
+    function switchTab(name) {
+      ["monitor", "analytics", "benchmarks"].forEach((t) => {
+        const sec = document.getElementById(`view-${t}`);
+        if (t === name) {
+          sec.classList.remove("hidden");
+          if (t !== "benchmarks") sec.classList.add("grid");
+        } else {
+          sec.classList.add("hidden");
+          sec.classList.remove("grid");
+        }
+      });
+      document.querySelectorAll(".nav-tab").forEach((btn) => {
+        btn.className = "nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition " + (
+          btn.dataset.tab === name ? "tab-active" : "tab-idle"
+        );
+      });
+      if (name === "benchmarks") {
+        loadBacktest();
+        loadBenchmark();
+        loadCalibration();
+      }
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    function buildTodayIsoPair(arrHHMM, depHHMM) {
+      const today = new Date().toISOString().slice(0, 10);
+      const aParts = (arrHHMM || "18:22").split(":").map(Number);
+      const dParts = (depHHMM || "18:40").split(":").map(Number);
+      const arrDt = new Date(`${today}T${String(aParts[0] || 18).padStart(2, "0")}:${String(aParts[1] || 22).padStart(2, "0")}:00Z`);
+      const depDt = new Date(`${today}T${String(dParts[0] || 18).padStart(2, "0")}:${String(dParts[1] || 40).padStart(2, "0")}:00Z`);
+      if (depDt <= arrDt) depDt.setUTCDate(depDt.getUTCDate() + 1);
+      return [arrDt.toISOString(), depDt.toISOString()];
+    }
+
+    async function createLiveTrip() {
+      stopAutoPlay();
+      prevAlertCount = 0;
+      const station = document.getElementById("in-station").value;
+      const destInput = document.getElementById("in-dest").value.trim();
+      const destMap = {
+        CNB: "Lucknow Jn (LKO)", NDLS: "Agra Cantt (AGC)",
+        LKO: "Varanasi Jn (BSB)", PRYJ: "Howrah Jn (HWH)", AGC: "Lucknow Jn (LKO)"
+      };
+      const [arrIso, depIso] = buildTodayIsoPair(
+        document.getElementById("in-arr-time").value,
+        document.getElementById("in-dep-time").value
+      );
+      const p1Val = document.getElementById("in-p1").value.trim() || "3";
+      const payload = {
+        leg1: {
+          train_id: document.getElementById("in-leg1").value.trim() || "12180",
+          origin: "Origin Junction",
+          interchange: station,
+          scheduled_arrival: arrIso,
+          platform: p1Val,
+        },
+        leg2: {
+          train_id: document.getElementById("in-leg2").value.trim() || "12380",
+          interchange: station,
+          destination: destInput || destMap[station] || "Lucknow Jn (LKO)",
+          scheduled_departure: depIso,
+          platform: document.getElementById("in-plat2").value === "TBD" ? null : document.getElementById("in-plat2").value,
+        },
+        mobility_profile: document.getElementById("in-mob").value,
+        heavy_luggage: document.getElementById("chk-luggage").checked,
+        fob_outage: document.getElementById("chk-fob").checked,
+        coach_position: document.getElementById("in-coach").value,
+        green_threshold_pct: Number(document.getElementById("in-green-th").value || 80),
+        yellow_threshold_pct: 50,
+        demo_scenario: appMode === "real" ? "live_irctc" : currentScenario,
+        notification: {
+          channel: document.getElementById("in-channel").value,
+          target: document.getElementById("in-phone").value.trim() || "commuter@example.com",
+          language: document.getElementById("in-lang").value,
+          family_contact: document.getElementById("in-family").value.trim() || null,
+        },
+      };
+      const res = await fetch("/trips", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      let detail = await res.json();
+      currentTripId = detail.trip.trip_id;
+
+      // If user typed a manual current delay in Real Train Mode, apply it immediately
+      const manualDelayRaw = document.getElementById("in-manual-delay").value.trim();
+      if (appMode === "real" && manualDelayRaw !== "") {
+        const dVal = Number(manualDelayRaw);
+        if (!Number.isNaN(dVal) && dVal >= 0) {
+          const injRes = await fetch(`/trips/${currentTripId}/inject`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              leg1_delay_min: dVal,
+              leg1_staleness_min: 1,
+              leg1_platform: p1Val,
+              visibility: dVal >= 8 ? "FOG" : "CLEAR",
+            }),
+          });
+          detail = await injRes.json();
+        }
+      }
+      applyBackendDetail(detail, true);
+    }
+
+    async function stepTick() {
+      if (!currentTripId) return;
+      const res = await fetch(`/trips/${currentTripId}/tick`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ steps: 1 }),
+      });
+      applyBackendDetail(await res.json(), true);
+    }
+
+    async function quickInject(overrides) {
+      if (!currentTripId) return;
+      stopAutoPlay();
+      const res = await fetch(`/trips/${currentTripId}/inject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(overrides),
+      });
+      applyBackendDetail(await res.json(), true);
+    }
+
+    async function injectFromSliders() {
+      await quickInject({
+        leg1_delay_min: Number(document.getElementById("in-delay").value),
+        leg2_delay_min: Number(document.getElementById("in-delay2").value),
+        leg1_staleness_min: Number(document.getElementById("in-stale").value),
+        leg2_platform: document.getElementById("in-plat2").value,
+        mobility_profile: document.getElementById("in-mob").value,
+        coach_position: document.getElementById("in-coach").value,
+        leg2_cancelled: document.getElementById("chk-cancel2").checked,
+        heavy_luggage: document.getElementById("chk-luggage").checked,
+        fob_outage: document.getElementById("chk-fob").checked,
+      });
+    }
+
+    async function sendTestAlert() {
+      const el = document.getElementById("test-status");
+      el.classList.remove("hidden");
+      el.textContent = "Dispatching test alert...";
+      try {
+        const res = await fetch("/alerts/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: document.getElementById("in-channel").value,
+            target: document.getElementById("in-phone").value.trim(),
+            language: document.getElementById("in-lang").value,
+            leg1_train_id: document.getElementById("in-leg1").value.trim() || "12180",
+            leg2_train_id: document.getElementById("in-leg2").value.trim() || "12380",
+          }),
+        });
+        const rec = await res.json();
+        el.textContent = `Status: ${rec.delivery_status}`;
+      } catch (err) {
+        el.textContent = `Error: ${err}`;
+      }
+    }
+
+    function drawBellCurve(mu, sigma, pMiss) {
+      const canvas = document.getElementById("bell-curve");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const s = Math.max(sigma || 1.0, 0.8);
+      const xMin = -20, xMax = 24;
+      const mapX = (x) => ((x - xMin) / (xMax - xMin)) * W;
+      const pdf = (x) => Math.exp(-0.5 * Math.pow((x - mu) / s, 2)) / (s * Math.sqrt(2 * Math.PI));
+      const peak = pdf(mu) || 0.2;
+      const baseY = H - 18, amp = H - 28;
+
+      ctx.beginPath();
+      ctx.moveTo(mapX(xMin), baseY);
+      for (let x = xMin; x <= 0; x += 0.35) ctx.lineTo(mapX(x), baseY - (pdf(x) / peak) * amp);
+      ctx.lineTo(mapX(0), baseY);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(220, 38, 38, 0.22)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(mapX(0), baseY);
+      for (let x = 0; x <= xMax; x += 0.35) ctx.lineTo(mapX(x), baseY - (pdf(x) / peak) * amp);
+      ctx.lineTo(mapX(xMax), baseY);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(5, 150, 105, 0.20)";
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let x = xMin; x <= xMax; x += 0.35) {
+        const px = mapX(x), py = baseY - (pdf(x) / peak) * amp;
+        if (x === xMin) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = pMiss >= 0.5 ? "#DC2626" : "#2563EB";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      const zx = mapX(0);
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "#D97706";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(zx, 6); ctx.lineTo(zx, baseY);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = "#64748B";
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.fillText("MISS (<0m)", 8, H - 5);
+      ctx.fillStyle = "#B45309";
+      ctx.fillText("0m", zx - 7, H - 5);
+      ctx.fillStyle = "#64748B";
+      ctx.fillText("MAKE (>0m)", W - 68, H - 5);
+      document.getElementById("bell-meta").textContent = `μ=${mu >= 0 ? "+" : ""}${mu.toFixed(1)}m · σ=${s.toFixed(1)}m`;
+    }
+
+    function applyBackendDetail(d, pulse) {
+      const a = d.latest_assessment;
+      if (!a) return;
+      const newAlert = d.alerts.length > prevAlertCount;
+      prevAlertCount = d.alerts.length;
+
+      // 3D Stage
+      const p2 = a.transfer.to_platform || "5";
+      visual.train1TargetX = Math.min(2.5, Math.max(-20, -15 + a.tick * 2.5 - a.telemetry.leg1_reported_delay_min * 0.4));
+      visual.uncertaintyScaleX = Math.min(2.8, 1.0 + a.total_sigma_min * 0.22);
+      visual.uncertaintyColor = a.telemetry.leg1_freshness === "STALE" ? 0xdc2626 : (a.telemetry.leg1_freshness === "PATCHY" ? 0xd97706 : 0x38bdf8);
+      visual.train2TargetZ = p2 === "3" || p2 === "2" ? -4.2 : (p2 === "9" ? 7.4 : 2.2);
+      visual.walkSpanZ = p2 === "3" || p2 === "2" ? -3.6 : (p2 === "9" ? 7.4 : 2.2);
+      visual.train2Color = a.status_color === "RED" ? 0xdc2626 : (a.status_color === "YELLOW" ? 0xd97706 : 0x10b981);
+      visual.fogDensity = a.telemetry.visibility === "FOG" ? 0.034 : 0.011;
+
+      // Stage Badges & HUD
+      const colorBadge = a.status_color === "GREEN" ? "bg-emerald-600" : (a.status_color === "YELLOW" ? "bg-amber-500" : "bg-red-600");
+      const stEl = document.getElementById("stage-state");
+      stEl.textContent = `${a.status_color} · ${a.risk_state.replace("_", " ")}`;
+      stEl.className = `mono text-xs font-bold px-3 py-1 rounded-full text-white shadow ${colorBadge}`;
+
+      document.getElementById("stage-fresh").textContent = `${a.telemetry.leg1_freshness} GPS (${Math.round(a.telemetry.leg1_staleness_min)}m)`;
+      document.getElementById("hud-t1").textContent = `${d.trip.leg1.train_id} (+${a.telemetry.leg1_projected_delay_min.toFixed(1)}m)`;
+      document.getElementById("hud-xfer").textContent = `Plat ${a.transfer.from_platform || "TBD"} → ${a.transfer.to_platform || "TBD"} (${a.transfer.total_mu_min.toFixed(1)}m)`;
+      document.getElementById("hud-slack").textContent = `Slack ${a.expected_slack_min >= 0 ? "+" : ""}${a.expected_slack_min.toFixed(1)}m`;
+      document.getElementById("stage-tick").textContent = String(a.tick);
+      document.getElementById("mc-poll-pill").textContent = `${a.adaptive_poll_interval_min || 15}m`;
+
+      // Monte Carlo KPI
+      const makePct = Math.round(a.make_probability_pct ?? (1 - a.miss_probability) * 100);
+      const bm = document.getElementById("big-make");
+      bm.textContent = `${makePct}%`;
+      bm.className = "mono text-4xl font-extrabold " + (
+        a.status_color === "GREEN" ? "text-emerald-600" : (a.status_color === "YELLOW" ? "text-amber-600" : "text-red-600")
+      );
+      const mp = document.getElementById("mc-status-pill");
+      mp.textContent = a.status_color;
+      mp.className = "mono text-xs font-bold px-2 py-0.5 rounded-md border " + (
+        a.status_color === "GREEN" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : a.status_color === "YELLOW" ? "bg-amber-50 text-amber-700 border-amber-200"
+          : "bg-red-50 text-red-700 border-red-200"
+      );
+      document.getElementById("mc-band").textContent = `${Math.round(a.ci_low_pct)}% – ${Math.round(a.ci_high_pct)}%`;
+      document.getElementById("mc-trend-pill").textContent = a.delay_trend || "STABLE";
+      document.getElementById("decision-text").textContent = a.explainable_one_liner || a.explanation;
+
+      // Honest Real Data vs Simulated Feed badge + Historical Data Source label
+      const dsBadge = document.getElementById("badge-data-source");
+      if (a.telemetry_is_live) {
+        dsBadge.textContent = "Real data";
+        dsBadge.className = "mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-600 text-white";
+      } else {
+        dsBadge.textContent = "Simulated feed";
+        dsBadge.className = "mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200";
+      }
+      document.getElementById("hist-source-pill").textContent = a.historical_data_label || "Simulated baseline";
+
+      // Decision Deadline & Recommended Action Banner (Feature 4.1)
+      const act = a.recommended_action || "STAY";
+      const actBadge = document.getElementById("action-badge");
+      actBadge.textContent = act.replace(/_/g, " ");
+      actBadge.className = "mono text-xs font-extrabold px-2.5 py-1 rounded-md border whitespace-nowrap " + (
+        act === "STAY" ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : act === "GET_OFF_HERE" ? "bg-red-600 text-white border-red-700"
+          : "bg-amber-50 text-amber-800 border-amber-300"
+      );
+      const banner = document.getElementById("deadline-banner");
+      banner.className = "card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 " + (
+        act === "GET_OFF_HERE" ? "border-l-red-600" : (act === "SWITCH" ? "border-l-amber-500" : "border-l-emerald-500")
+      );
+      document.getElementById("deadline-msg").textContent = a.decision_deadline_message || "No early-alight station on this corridor.";
+      document.getElementById("action-reason").textContent = a.recommended_action_reason || "";
+      const dlCd = document.getElementById("deadline-countdown");
+      if (a.minutes_to_decide === null || a.minutes_to_decide === undefined) {
+        dlCd.textContent = "No Plan B";
+      } else if (a.minutes_to_decide <= 0) {
+        dlCd.textContent = "Window Closed";
+      } else {
+        dlCd.textContent = `${Math.round(a.minutes_to_decide)}m left`;
+      }
+
+      // Stay vs Switch Comparison (Feature 4.2) & Cost Gate (Feature 4.3)
+      if (a.cost_threshold_pmiss !== null && a.cost_threshold_pmiss !== undefined) {
+        document.getElementById("cost-gate-pill").textContent = `Cost gate: P(miss) > ${Math.round(a.cost_threshold_pmiss * 100)}%${a.stranded_risk ? " (Last Train 15x)" : ""}`;
+      }
+      if (a.stay_vs_switch) {
+        const pa = a.stay_vs_switch.plan_a;
+        const pb = a.stay_vs_switch.plan_b;
+        document.getElementById("svs-a-label").textContent = pa.label;
+        document.getElementById("svs-a-prob").textContent = `${Math.round(pa.probability_pct)}%`;
+        document.getElementById("svs-a-exp").textContent = pa.expected_arrival_ist || `${pa.expected_arrival_hhmm} UTC`;
+        document.getElementById("svs-a-p90").textContent = pa.p90_arrival_ist || `${pa.p90_arrival_hhmm} UTC`;
+        if (pb) {
+          document.getElementById("svs-b-label").textContent = pb.label;
+          document.getElementById("svs-b-prob").textContent = `${Math.round(pb.probability_pct)}%`;
+          document.getElementById("svs-b-exp").textContent = pb.expected_arrival_ist || `${pb.expected_arrival_hhmm} UTC`;
+          document.getElementById("svs-b-p90").textContent = pb.p90_arrival_ist || `${pb.p90_arrival_hhmm} UTC`;
+        } else {
+          document.getElementById("svs-b-label").textContent = "Plan B — None Available Today";
+          document.getElementById("svs-b-prob").textContent = "—";
+          document.getElementById("svs-b-exp").textContent = "N/A";
+          document.getElementById("svs-b-p90").textContent = "N/A";
+        }
+      }
+
+      // Next Service & Plan B
+      const top = a.next_services[0];
+      if (top) {
+        document.getElementById("hud-backup-title").textContent = `Train ${top.train_id} · ${top.train_name}`;
+        document.getElementById("hud-backup-sub").textContent = `Platform ${top.platform || "TBD"} · ${top.wait_minutes} min wait`;
+        document.getElementById("hud-backup-conf").textContent = `${top.confidence_pct}% match`;
+      } else {
+        document.getElementById("hud-backup-title").textContent = "No Direct Service Today";
+        document.getElementById("hud-backup-sub").textContent = "Last-train emergency active — see Plan B & CRITICAL Escalation.";
+        document.getElementById("hud-backup-conf").textContent = "STRANDED";
+      }
+      if (a.plan_b && a.plan_b.summary) {
+        document.getElementById("planb-text").textContent = a.plan_b.summary;
+      }
+
+      // Stress Lab sync
+      document.getElementById("in-delay").value = Math.round(a.telemetry.leg1_reported_delay_min);
+      document.getElementById("lbl-delay").textContent = `${a.telemetry.leg1_reported_delay_min.toFixed(1)}m`;
+      document.getElementById("in-delay2").value = Math.round(a.telemetry.leg2_reported_delay_min || 0);
+      document.getElementById("lbl-delay2").textContent = `${(a.telemetry.leg2_reported_delay_min || 0).toFixed(1)}m`;
+      document.getElementById("in-stale").value = Math.round(a.telemetry.leg1_staleness_min);
+      document.getElementById("lbl-stale").textContent = `${Math.round(a.telemetry.leg1_staleness_min)}m`;
+      document.getElementById("chk-cancel2").checked = Boolean(a.leg2_cancelled);
+
+      document.getElementById("decision-trace").innerHTML = (a.decision_trace || []).map((l) => `<li>• ${l}</li>`).join("");
+
+      const tdrBadge = document.getElementById("tdr-badge");
+      const tdrText = document.getElementById("tdr-text");
+      if (a.stranded_risk && a.fallback_advice) {
+        tdrBadge.textContent = "CRITICAL";
+        tdrBadge.className = "mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200";
+        tdrText.textContent = a.fallback_advice;
+      } else if (a.tdr_deadline_utc) {
+        const clean = String(a.tdr_deadline_utc).replace("T", " ").replace("+00:00", " UTC").slice(0, 19);
+        tdrBadge.textContent = "3H ACTIVE";
+        tdrBadge.className = "mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200";
+        tdrText.textContent = `File IRCTC Linked-PNR TDR before ${clean} for full refund if you miss Train ${d.trip.leg2.train_id}.`;
+      } else {
+        tdrBadge.textContent = "STANDBY";
+        tdrBadge.className = "mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600";
+        tdrText.textContent = "Connection is currently safe. TDR window activates automatically if risk rises.";
+      }
+
+      const btnHindi = document.getElementById("btn-play-hindi");
+      const critText = document.getElementById("crit-text");
+      if (a.critical_escalation) {
+        window.__lastHindiScript = a.critical_escalation.hindi_voice_script;
+        btnHindi.classList.remove("hidden");
+        critText.textContent = a.critical_escalation.steps.map((s) => `${s.tier}: ${s.status}`).join(" → ");
+      } else {
+        btnHindi.classList.add("hidden");
+        critText.textContent = "Standby — triggers SMS → Hindi Voice Call (Polly/Connect) → Family Member Alert when no later train exists today.";
+      }
+
+      // Passenger Notifications Inbox
+      document.getElementById("phone-count").textContent = `${d.alerts.length} sent`;
+      const screen = document.getElementById("phone-screen");
+      if (!d.alerts.length) {
+        screen.innerHTML = `
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 text-center">
+            <div class="text-xs font-semibold text-slate-700">No Alerts Dispatched</div>
+            <p class="text-xs text-slate-500 mt-1">${a.suppression_reason ? "Anti-spam guard blocked a false alarm." : "Monitoring quietly — zero alert fatigue."}</p>
+          </div>`;
+      } else {
+        screen.innerHTML = [...d.alerts].reverse().slice(0, 4).map((alt) => `
+          <div class="rounded-xl border p-3 ${alt.alert_type === "RECOVERY" ? "border-emerald-200 bg-emerald-50/50" : "border-red-200 bg-red-50/50"}">
+            <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+              <span class="${alt.alert_type === "RECOVERY" ? "text-emerald-700" : "text-red-700"}">${alt.alert_type} · ${alt.channel.toUpperCase()}</span>
+              <span class="mono text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${alt.delivery_status}</span>
+            </div>
+            <div class="text-xs font-bold text-slate-900">${alt.subject}</div>
+            <pre class="mono text-[10px] text-slate-600 mt-1 whitespace-pre-wrap leading-snug">${alt.body}</pre>
+          </div>
+        `).join("");
+      }
+
+      drawBellCurve(a.expected_slack_min, a.total_sigma_min, a.miss_probability);
+      refreshMetrics();
+
+      if (pulse) {
+        ["p-eb", "p-lam", "p-ddb"].forEach((id) => {
+          const el = document.getElementById(id);
+          el.classList.add("pipe-lit");
+          setTimeout(() => el.classList.remove("pipe-lit"), 500);
+        });
+        if (newAlert) {
+          const sns = document.getElementById("p-sns");
+          sns.classList.add("pipe-alert");
+          setTimeout(() => sns.classList.remove("pipe-alert"), 1100);
+        }
+      }
+    }
+
+    async function refreshMetrics(first = false) {
+      try {
+        const m = await (await fetch("/metrics")).json();
+        const badge = document.getElementById("badge-status");
+        badge.textContent = m.twilio_configured ? "Twilio Live Ready" : "API Connected";
+        document.getElementById("badge-antispam").textContent = `${m.false_alarms_suppressed} False Alarms Blocked`;
+        if (first && m.twilio_configured) {
+          document.getElementById("in-channel").value = "twilio_whatsapp";
+        }
+      } catch (_) {}
+    }
+
+    async function loadBacktest() {
+      const bt = await (await fetch("/backtest")).json();
+      document.getElementById("bt-headline").textContent = bt.headline;
+      document.getElementById("bt-kpis").innerHTML = `
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
+          <div class="text-[11px] font-semibold text-emerald-800">Caught 20+ Min Early</div>
+          <div class="mono text-2xl font-extrabold text-emerald-700 mt-1">${bt.caught_20m_early_pct}%</div>
+        </div>
+        <div class="rounded-xl bg-blue-50 border border-blue-200 p-4">
+          <div class="text-[11px] font-semibold text-blue-800">Total Recall</div>
+          <div class="mono text-2xl font-extrabold text-blue-700 mt-1">${bt.caught_any_early_pct}%</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 border border-amber-200 p-4">
+          <div class="text-[11px] font-semibold text-amber-800">False Alarm Rate</div>
+          <div class="mono text-2xl font-extrabold text-amber-700 mt-1">${bt.false_alarm_rate_pct}%</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+          <div class="text-[11px] font-semibold text-slate-600">Avg Warning Lead</div>
+          <div class="mono text-2xl font-extrabold text-slate-900 mt-1">${bt.avg_early_warning_lead_min}m</div>
+        </div>`;
+      document.getElementById("bt-rows").innerHTML = bt.trips.map((t) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2 px-4 mono text-slate-500">${t.trip_id}</td>
+          <td class="py-2 px-4 font-medium text-slate-800">${t.route}</td>
+          <td class="py-2 px-4 text-slate-600">${t.ground_truth}</td>
+          <td class="py-2 px-4 mono text-blue-700">${t.lead_time_min !== null ? t.lead_time_min + "m early" : "—"}</td>
+          <td class="py-2 px-4 mono font-semibold ${t.verdict === "FALSE ALARM" ? "text-red-600" : "text-emerald-700"}">${t.verdict}</td>
+        </tr>`).join("");
+    }
+
+    async function loadCalibration() {
+      try {
+        const c = await (await fetch("/calibration")).json();
+        document.getElementById("cal-brier").textContent = c.brier_score.toFixed(4);
+        document.getElementById("cal-ece").textContent = c.expected_calibration_error.toFixed(4);
+        document.getElementById("cal-samples").textContent = String(c.sample_count);
+        document.getElementById("cal-label").textContent = c.data_label;
+        const pill = document.getElementById("cal-source-pill");
+        if (c.data_source === "REAL_DATA") {
+          pill.textContent = "Real data";
+          pill.className = "mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+        } else {
+          pill.textContent = "Simulated";
+          pill.className = "mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200";
+        }
+        const W = 680, H = 170, padL = 42, padR = 16, padT = 14, padB = 30;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const bars = (c.buckets || []).map((b, idx) => {
+          const bw = plotW / 10 - 6;
+          const x = padL + idx * (plotW / 10) + 3;
+          const obs = b.observed_rate_pct ?? 0;
+          const h = (obs / 100) * plotH;
+          const y = padT + plotH - h;
+          const diagY = padT + plotH - (b.midpoint_pct / 100) * plotH;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${b.count ? '#2563EB' : '#E2E8F0'}" opacity="0.85"></rect>`
+            + `<circle cx="${(x + bw / 2).toFixed(1)}" cy="${diagY.toFixed(1)}" r="2.5" fill="#0F172A"></circle>`
+            + `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="9" fill="#64748B" font-family="JetBrains Mono">${idx*10}%</text>`;
+        }).join("");
+        const diag = `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT}" stroke="#94A3B8" stroke-dasharray="4 4" stroke-width="1.2"></line>`;
+        document.getElementById("cal-chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-[170px] bg-slate-50 rounded-xl border border-slate-200">${diag}${bars}<text x="8" y="24" font-size="9" fill="#64748B" font-family="JetBrains Mono">100%</text><text x="14" y="${padT + plotH}" font-size="9" fill="#64748B" font-family="JetBrains Mono">0%</text></svg>`;
+      } catch (_) {}
+    }
+
+    async function loadBenchmark() {
+      const b = await (await fetch("/benchmark")).json();
+      document.getElementById("bench-sub").textContent = `${b.total_scenarios} scenarios · ${b.total_evaluations} evaluations in ${b.total_runtime_ms}ms (${b.avg_eval_latency_ms}ms avg)`;
+      document.getElementById("bench-summary").innerHTML = `
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
+          <div class="text-[11px] font-semibold text-emerald-800">Fog Mode False Alarms</div>
+          <div class="mono text-2xl font-extrabold text-emerald-700 mt-1">${b.fog_mode.false_alarms}</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 border border-amber-200 p-4">
+          <div class="text-[11px] font-semibold text-amber-800">Spam Blocked</div>
+          <div class="mono text-2xl font-extrabold text-amber-700 mt-1">${b.fog_mode.spam_suppressed}</div>
+        </div>
+        <div class="rounded-xl bg-red-50 border border-red-200 p-4">
+          <div class="text-[11px] font-semibold text-red-800">Naive App False/Spam</div>
+          <div class="mono text-2xl font-extrabold text-red-700 mt-1">${b.naive_app.false_alarms_or_spam}</div>
+        </div>
+        <div class="rounded-xl bg-red-50 border border-red-200 p-4">
+          <div class="text-[11px] font-semibold text-red-800">Naive Missed Swaps</div>
+          <div class="mono text-2xl font-extrabold text-red-700 mt-1">${b.naive_app.missed_emergencies}</div>
+        </div>`;
+      document.getElementById("bench-rows").innerHTML = b.scenarios.map((s) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-4 font-semibold text-slate-800">${s.name}</td>
+          <td class="py-2.5 px-4 mono text-emerald-700">${s.fog_mode_alerts} alert(s) ${s.fog_mode_alert_types.length ? "[" + s.fog_mode_alert_types.join(", ") + "]" : "(0 spam)"}</td>
+          <td class="py-2.5 px-4 mono text-red-600">${s.naive_app_alerts} alert(s)${s.naive_missed_real_risk ? " · MISSED RISK" : (s.naive_false_or_spam ? " · " + s.naive_false_or_spam + " false/spam" : "")}</td>
+          <td class="py-2.5 px-4 mono text-slate-600">${s.final_state}</td>
+        </tr>`).join("");
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayTimer) { clearInterval(autoPlayTimer); autoPlayTimer = null; }
+      document.getElementById("btn-play").textContent = "Play Live";
+    }
+
+    // Bind Controls
+    document.querySelectorAll(".sc-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentScenario = btn.dataset.sc;
+        document.querySelectorAll(".sc-btn").forEach((b) => {
+          b.className = "sc-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition " + (
+            b.dataset.sc === currentScenario ? "pill-active" : "pill-idle"
+          );
+        });
+        createLiveTrip();
+      });
+    });
+
+    document.getElementById("btn-play").addEventListener("click", () => {
+      if (autoPlayTimer) { stopAutoPlay(); return; }
+      document.getElementById("btn-play").textContent = "Pause";
+      autoPlayTimer = setInterval(stepTick, 1600);
+    });
+    document.getElementById("btn-step").addEventListener("click", stepTick);
+    document.getElementById("btn-reset").addEventListener("click", createLiveTrip);
+    document.getElementById("btn-apply-trip").addEventListener("click", createLiveTrip);
+    document.getElementById("btn-test-alert").addEventListener("click", sendTestAlert);
+    document.getElementById("btn-rerun-bt").addEventListener("click", () => { loadBacktest(); loadCalibration(); });
+    document.getElementById("btn-preview-alert").addEventListener("click", async () => {
+      if (!currentTripId) return;
+      const lang = document.getElementById("in-lang").value;
+      const res = await (await fetch(`/trips/${currentTripId}/alert-preview`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: lang }) })).json();
+      document.getElementById("preview-subject").textContent = res.subject || "";
+      document.getElementById("preview-body").textContent = res.body || "";
+      document.getElementById("alert-preview-box").classList.remove("hidden");
+    });
+    document.getElementById("btn-close-preview").addEventListener("click", () => {
+      document.getElementById("alert-preview-box").classList.add("hidden");
+    });
+
+    document.getElementById("sim-plus10").addEventListener("click", () => {
+      quickInject({ leg1_delay_min: Math.min(45, Number(document.getElementById("in-delay").value) + 10), visibility: "FOG" });
+    });
+    document.getElementById("sim-plus30").addEventListener("click", () => {
+      quickInject({ leg1_delay_min: Math.min(60, Number(document.getElementById("in-delay").value) + 30), visibility: "FOG" });
+    });
+    document.getElementById("sim-stale").addEventListener("click", () => {
+      quickInject({ leg1_staleness_min: 18, visibility: "FOG" });
+    });
+    document.getElementById("sim-recover").addEventListener("click", () => {
+      quickInject({ leg1_delay_min: 2, leg1_staleness_min: 1, leg2_cancelled: false, visibility: "CLEAR" });
+    });
+    document.getElementById("sim-crowd").addEventListener("click", async () => {
+      if (!currentTripId) return;
+      const res = await fetch(`/trips/${currentTripId}/crowd-report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reporter_count: 6, reported_delay_min: 22, station_hint: "Etawah Jn (ETW)" }),
+      });
+      applyBackendDetail(await res.json(), true);
+    });
+
+    document.getElementById("btn-play-hindi").addEventListener("click", () => {
+      if (!window.__lastHindiScript || !window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(window.__lastHindiScript);
+      u.lang = "hi-IN";
+      window.speechSynthesis.speak(u);
+    });
+
+    async function sendFeedback(made) {
+      if (!currentTripId) return;
+      const fb = await (await fetch(`/trips/${currentTripId}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ made_connection: made }),
+      })).json();
+      const el = document.getElementById("fb-status");
+      el.classList.remove("hidden");
+      el.textContent = fb.message;
+    }
+    document.getElementById("btn-fb-yes").addEventListener("click", () => sendFeedback(true));
+    document.getElementById("btn-fb-no").addEventListener("click", () => sendFeedback(false));
+
+    ["in-delay", "in-delay2", "in-stale", "in-plat2", "in-coach", "chk-cancel2", "chk-luggage", "chk-fob"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", injectFromSliders);
+    });
+    document.getElementById("in-delay").addEventListener("input", (e) => document.getElementById("lbl-delay").textContent = `${Number(e.target.value).toFixed(1)}m`);
+    document.getElementById("in-delay2").addEventListener("input", (e) => document.getElementById("lbl-delay2").textContent = `${Number(e.target.value).toFixed(1)}m`);
+    document.getElementById("in-stale").addEventListener("input", (e) => document.getElementById("lbl-stale").textContent = `${e.target.value}m`);
+    document.getElementById("mode-real").addEventListener("click", () => setAppMode("real"));
+    document.getElementById("mode-demo").addEventListener("click", () => setAppMode("demo"));
+    document.getElementById("in-station").addEventListener("change", () => {
+      const destMap = {
+        CNB: "Lucknow Jn (LKO)", NDLS: "Agra Cantt (AGC)",
+        LKO: "Varanasi Jn (BSB)", PRYJ: "Howrah Jn (HWH)", AGC: "Lucknow Jn (LKO)"
+      };
+      const hub = document.getElementById("in-station").value;
+      if (destMap[hub]) document.getElementById("in-dest").value = destMap[hub];
+      createLiveTrip();
+    });
+    document.getElementById("btn-connect-irctc")?.addEventListener("click", async () => {
+      const key = document.getElementById("in-irctc-key").value.trim();
+      const st = document.getElementById("irctc-connect-status");
+      st.classList.remove("hidden");
+      if (!key) { st.textContent = "Paste your free irctc.dev API key first."; return; }
+      st.textContent = "Connecting...";
+      try {
+        const res = await fetch("/config/live-api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ irctc_api_key: key, feed_provider: "live" }),
+        });
+        const r = await res.json();
+        if (!res.ok) {
+          st.textContent = r.detail || "Could not update live API key on this server.";
+          return;
+        }
+        st.textContent = r.irctc_configured ? "Connected for this session! Fetching live IRCTC status..." : "Key cleared.";
+        createLiveTrip();
+      } catch {
+        st.textContent = "Server error while updating live API key.";
+      }
+    });
+    document.getElementById("in-mob").addEventListener("change", injectFromSliders);
+
+    document.querySelectorAll(".cam-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.cam;
+        document.querySelectorAll(".cam-btn").forEach((b) => {
+          b.className = "cam-btn px-2.5 py-1 rounded text-[11px] font-semibold " + (
+            b.dataset.cam === mode ? "bg-white text-slate-900" : "text-slate-200 hover:text-white"
+          );
+        });
+        if (mode === "bridge") {
+          camOrbit.targetTheta = 1.25; camOrbit.targetPhi = 1.0; camOrbit.targetRadius = 18; camOrbit.targetLook.set(-2.0, 2.5, 2.5);
+        } else if (mode === "train1") {
+          camOrbit.targetTheta = -0.65; camOrbit.targetPhi = 1.18; camOrbit.targetRadius = 14; camOrbit.targetLook.set(visual.train1TargetX + 2, 1.2, -4.2);
+        } else {
+          camOrbit.targetTheta = 0.52; camOrbit.targetPhi = 1.04; camOrbit.targetRadius = 25; camOrbit.targetLook.set(0, 1.0, 1.5);
+        }
+      });
+    });
+
+    init3D();
+    const initialMode = new URLSearchParams(window.location.search).get("mode");
+    if (initialMode === "demo") {
+      refreshMetrics(true).then(() => setAppMode("demo"));
+    } else {
+      refreshMetrics(true).then(() => createLiveTrip());
+    }
+  </script>
+</body>
+</html>

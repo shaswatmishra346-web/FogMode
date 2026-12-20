@@ -1,0 +1,41 @@
+# Environment variables & secrets (NEVER commit!)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local SQLite databases & runtime data (may contain user contacts/trips)
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backend/data/
+backend/backend/data/
+
+# AWS SAM / build artifacts
+.aws-sam/
+dist/
+build/
+
+# IDE / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

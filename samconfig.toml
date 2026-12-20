@@ -1,0 +1,9 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "fog-mode-hackathon"
+resolve_s3 = true
+s3_prefix = "fog-mode-hackathon"
+region = "ap-south-1"
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true

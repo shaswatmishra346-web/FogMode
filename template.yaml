@@ -1,0 +1,468 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Fog Mode - Serverless rail-connection rescue for AWS Winter Hackathon
+  (EventBridge, Lambda, DynamoDB, SNS, Step Functions, Bedrock, Polly/Connect, CloudWatch Dashboard).
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address to auto-subscribe to FogModeAlertsTopic.
+  UseBedrockCopy:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Use Amazon Bedrock to generate Hinglish/Hindi alert copy with deterministic fallback.
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref FogModeTable
+        EVENT_BUS_NAME: !Ref FogModeEventBus
+        SNS_TOPIC_ARN: !Ref FogModeAlertsTopic
+        FEED_PROVIDER: simulator
+        MOCK_AWS: "false"
+        USE_BEDROCK: !Ref UseBedrockCopy
+        BEDROCK_MODEL_ID: "amazon.nova-lite-v1:0"
+
+Resources:
+  # 1. Amazon DynamoDB (Single-Table Design with GSI1 for Active Trips, HISTORY#, CALIBRATION#)
+  FogModeTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-FogModeTable"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  # 2. Amazon EventBridge Custom Bus
+  FogModeEventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub "${AWS::StackName}-FogModeBus"
+
+  # 3. Amazon SNS Alerts Topic
+  FogModeAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-FogModeAlerts"
+      DisplayName: Fog Mode Alerts
+
+  FogModeEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref FogModeAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # 3b. SQS Dead-Letter Queue + CloudWatch Alarm for failed alert deliveries
+  AlertDispatcherDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-AlertDispatcherDLQ"
+      MessageRetentionPeriod: 1209600
+
+  AlertDispatcherDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-AlertDeliveryFailures"
+      AlarmDescription: Triggers if any ConnectionRiskChanged alert lands in the DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt AlertDispatcherDLQ.QueueName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+
+  # 4. API Gateway HTTP API
+  FogModeHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+
+  # 5. AWS Lambda: api_handler
+  ApiHandlerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/src/
+      Handler: handlers.api_handler.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FogModeTable
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref FogModeEventBus
+      Events:
+        GetHealth:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /health
+            Method: GET
+        GetMetrics:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /metrics
+            Method: GET
+        GetBacktest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /backtest
+            Method: GET
+        GetCalibration:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /calibration
+            Method: GET
+        PostFeedback:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/feedback
+            Method: POST
+        PostCrowdReport:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/crowd-report
+            Method: POST
+        PostAlertPreview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/alert-preview
+            Method: POST
+        GetBenchmark:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /benchmark
+            Method: GET
+        PushTelemetry:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/telemetry
+            Method: POST
+        GetStations:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /stations
+            Method: GET
+        ListTrips:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips
+            Method: GET
+        CreateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips
+            Method: POST
+        GetTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}
+            Method: GET
+        UpdateTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}
+            Method: PATCH
+        DeleteTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}
+            Method: DELETE
+        TickTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/tick
+            Method: POST
+        InjectTrip:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref FogModeHttpApi
+            Path: /trips/{trip_id}/inject
+            Method: POST
+
+  # 6. AWS Lambda: trip_evaluator (EventBridge 1-minute scheduled poller)
+  TripEvaluatorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/src/
+      Handler: handlers.trip_evaluator.lambda_handler
+      Environment:
+        Variables:
+          ESCALATION_STATE_MACHINE_ARN: !Ref CriticalEscalationStateMachine
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FogModeTable
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref FogModeEventBus
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt CriticalEscalationStateMachine.Name
+      Events:
+        FogModePollerRule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Description: Evaluate active two-leg rail trips every minute
+            Enabled: true
+
+  # 6b. AWS Lambda: history_collector (collects real live rail delay samples into HISTORY#<train_id>)
+  HistoryCollectorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/src/
+      Handler: handlers.history_collector.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FogModeTable
+      Events:
+        HistoryPollerRule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Description: Poll live rail status and store real delay samples in DynamoDB
+            Enabled: true
+
+  # 7. AWS Lambda: alert_dispatcher (EventBridge ConnectionRiskChanged -> Bedrock + SNS)
+  AlertDispatcherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/src/
+      Handler: handlers.alert_dispatcher.lambda_handler
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt AlertDispatcherDLQ.Arn
+      Policies:
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogModeAlertsTopic.TopicName
+        - DynamoDBWritePolicy:
+            TableName: !Ref FogModeTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+                - connect:StartOutboundVoiceContact
+                - bedrock:InvokeModel
+              Resource: "*"
+      Events:
+        FogModeAlertRule:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref FogModeEventBus
+            Pattern:
+              source:
+                - fogmode.evaluator
+              detail-type:
+                - ConnectionRiskChanged
+
+  # 8. AWS Step Functions: 3-tier Last-Train CRITICAL Escalation (SMS -> Wait -> Hindi Voice -> Wait -> Family)
+  EscalationStepFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/src/
+      Handler: handlers.escalation.step_functions_lambda_handler
+      Policies:
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FogModeAlertsTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+                - connect:StartOutboundVoiceContact
+              Resource: "*"
+
+  CriticalEscalationStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "${AWS::StackName}-CriticalEscalation"
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref EscalationStepFunction
+      DefinitionSubstitutions:
+        EscalationLambdaArn: !GetAtt EscalationStepFunction.Arn
+      Definition:
+        Comment: 3-tier Last-Train CRITICAL escalation (SMS -> Wait -> Hindi Polly/Connect Voice -> Wait -> Family Alert)
+        StartAt: SendSmsAlert
+        States:
+          SendSmsAlert:
+            Type: Task
+            Resource: ${EscalationLambdaArn}
+            Parameters:
+              escalation_step: sms
+              detail.$: "$"
+            ResultPath: $.sms_result
+            Next: WaitBeforeVoiceCall
+          WaitBeforeVoiceCall:
+            Type: Wait
+            Seconds: 180
+            Next: TriggerHindiVoiceCall
+          TriggerHindiVoiceCall:
+            Type: Task
+            Resource: ${EscalationLambdaArn}
+            Parameters:
+              escalation_step: voice
+              detail.$: "$"
+            ResultPath: $.voice_result
+            Next: WaitBeforeFamilyAlert
+          WaitBeforeFamilyAlert:
+            Type: Wait
+            Seconds: 180
+            Next: NotifyFamilyContact
+          NotifyFamilyContact:
+            Type: Task
+            Resource: ${EscalationLambdaArn}
+            Parameters:
+              escalation_step: family
+              detail.$: "$"
+            End: true
+
+  # 9. Amazon CloudWatch Operations Dashboard (Evaluations/min, Alerts sent, DLQ, Logs Insights)
+  FogModeOpsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-FogModeOps"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Evaluations & Alerts per Minute",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${TripEvaluatorFunction}"],
+                  ["AWS/Lambda", "Invocations", "FunctionName", "${AlertDispatcherFunction}"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "Alert DLQ & Step Functions Critical Escalations",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                  ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${AlertDispatcherDLQ.QueueName}"],
+                  ["AWS/States", "ExecutionsStarted", "StateMachineArn", "${CriticalEscalationStateMachine}"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0, "y": 6, "width": 24, "height": 6,
+              "properties": {
+                "title": "Fog Mode Domain KPIs (EMF: False Alarms Suppressed vs Alerts Emitted)",
+                "region": "${AWS::Region}",
+                "period": 60,
+                "stat": "Sum",
+                "metrics": [
+                  ["FogMode", "TripsEvaluated", "Service", "trip_evaluator"],
+                  ["FogMode", "AlertsEmitted", "Service", "trip_evaluator"],
+                  ["FogMode", "FalseAlarmsSuppressed", "Service", "trip_evaluator"],
+                  ["FogMode", "DeadlineBypasses", "Service", "trip_evaluator"],
+                  ["FogMode", "StrandedEscalations", "Service", "trip_evaluator"]
+                ]
+              }
+            },
+            {
+              "type": "log",
+              "x": 0, "y": 12, "width": 24, "height": 6,
+              "properties": {
+                "title": "CloudWatch Logs Insights — Evaluations & Alerts",
+                "region": "${AWS::Region}",
+                "query": "SOURCE '/aws/lambda/${TripEvaluatorFunction}' | fields @timestamp, @message | filter @message like /EvaluatedTripsBatch/ | sort @timestamp desc | limit 50"
+              }
+            }
+          ]
+        }
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint URL for Fog Mode
+    Value: !Sub "https://${FogModeHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  DynamoDBTableName:
+    Description: DynamoDB single-table name
+    Value: !Ref FogModeTable
+  EventBusName:
+    Description: Custom EventBridge bus name
+    Value: !Ref FogModeEventBus
+  SnsTopicArn:
+    Description: SNS topic ARN for Fog Mode alerts
+    Value: !Ref FogModeAlertsTopic
+  CriticalEscalationStateMachineArn:
+    Description: AWS Step Functions ARN for 3-tier CRITICAL escalation
+    Value: !Ref CriticalEscalationStateMachine
+  CloudWatchDashboardName:
+    Description: CloudWatch Operations Dashboard name
+    Value: !Ref FogModeOpsDashboard
+  AlertDeadLetterQueueUrl:
+    Description: SQS Dead-Letter Queue URL for failed alert deliveries
+    Value: !Ref AlertDispatcherDLQ

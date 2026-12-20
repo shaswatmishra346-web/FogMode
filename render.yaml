@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: fog-mode-train-monitor
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MOCK_AWS
+        value: "true"
+      - key: USE_SQLITE
+        value: "true"
+      - key: SQLITE_DB_PATH
+        value: "/app/data/fog_mode.db"
+      - key: IRCTC_API_KEY
+        sync: false
+      - key: IRCTC_LIVE_PATH
+        value: "/api/v1/live/status"
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: RAPIDAPI_HOST
+        value: "irctc1.p.rapidapi.com"
+      - key: SMTP_HOST
+        value: "smtp.gmail.com"
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        value: "whatsapp:+14155238886"
