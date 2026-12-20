@@ -9,7 +9,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![AWS Serverless](https://img.shields.io/badge/AWS-SAM%20%7C%20Lambda%20%7C%20DynamoDB-FF9900?logo=amazonaws&logoColor=white)](template.yaml)
-[![Tests](https://img.shields.io/badge/Tests-105%2F105%20Passing-2EA44F)](#running-tests)
+[![Tests](https://img.shields.io/badge/Tests-649%2F649%20Passing-2EA44F)](#running-tests)
 [![Languages](https://img.shields.io/badge/UI%20%26%20Alerts-English%20%7C%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80-6C63FF)](#features)
 
 [Quick Start](#quick-start) · [Architecture](#architecture) · [Edge-Case Hardening](#edge-case--real-world-hardening) · [API Reference](#api-reference) · [Deployment](#deployment)
@@ -219,7 +219,7 @@ PYTHONPATH=backend/src:backend python -m unittest discover -s backend/tests
 
 Latest result:
 ```text
-Ran 105 tests in 4.230s
+Ran 649 tests in 6.990s
 OK
 ```
 
@@ -229,6 +229,10 @@ Includes dedicated regression & stress suites:
 - `test_weather_fog_integration.py` — IMD-aligned Open-Meteo fog classification, live visibility → transfer penalty & drift velocity integration, offline fallback, Lambda + FastAPI `/api/weather/fog` parity
 - `test_live_status_glitch_fixes.py` — `startDay=0→1→2` fallback, HTTP 200 error-envelope rejection, retry on transient timeouts, 10-min train-detail cache
 - `test_hackathon_winning_fixes.py` — station-code resolution, Plan B routing, wheelchair/senior FOB outage penalties, Monte Carlo drift fix, Bedrock fact-integrity guardrail, CloudWatch EMF payload, AWS Lambda UI/API parity
+- `test_exhaustive_fog_and_transfer.py` — 160+ fog classification, visibility format, station code, platform normalization, mobility/coach/peak-hour transfer grids & monotonicity invariants
+- `test_exhaustive_timetable_and_live.py` — 130+ weekday/format running-day checks, IST/UTC year-rollover round-trips, noisy delay parsing, URL builders, midnight-halt tracking
+- `test_exhaustive_engine_and_alerts.py` — 125+ risk engine sweep invariants, cost gate, delay trend, adaptive polling, Plan B & deadline matrix, Bedrock guardrail, EN/HI alerts & calibration
+- `test_exhaustive_security_storage_api.py` — 90+ phone/email validation, masking, rate-limiter pruning, sensor fusion, SQLite caps & full AWS Lambda REST/UI lifecycle
 
 ---
 

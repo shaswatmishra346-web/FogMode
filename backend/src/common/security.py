@@ -25,6 +25,8 @@ def validate_phone(raw: str) -> tuple[bool, str]:
     val = (raw or "").strip()
     if not val:
         return False, "Phone number is empty."
+    if any(ch.isalpha() for ch in val):
+        return False, "Phone number cannot contain letters."
     cleaned = _PHONE_CLEAN_RE.sub("", val)
     if cleaned.startswith("+"):
         digits = cleaned[1:]
