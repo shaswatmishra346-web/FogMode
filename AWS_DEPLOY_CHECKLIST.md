@@ -69,6 +69,24 @@ CloudFormation prints:
 
 ---
 
+## AWS Free Tier & Cost Breakdown (Stay Near $0)
+| Service | Cost |
+| :--- | :--- |
+| **AWS Lambda (×5)** | **Free** (1M requests/month Always Free) |
+| **Amazon DynamoDB** | **Free** (25 GB storage Always Free) |
+| **Amazon API Gateway (HTTP API)** | **Free** (1M calls/month Free Tier / credits) |
+| **Amazon EventBridge** | **Free** (scheduled rules & events) |
+| **Amazon SQS** | **Free** (1M requests/month Always Free) |
+| **AWS Step Functions** | **Free** (4,000 state transitions/month Always Free) |
+| **Amazon SNS — Email** | **Free** (1,000 emails/month Always Free) |
+| **Amazon SNS — SMS** | **Paid per SMS** (use sandbox/credits for testing; use SNS Email for $0 demos) |
+| **Amazon Bedrock / Polly** | Tiny usage cost (covered by **$200** new-account credits; set `UseBedrockCopy=false` for $0) |
+| **Open-Meteo Fog Weather** | **100% Free** (no card, no API key) |
+
+**Safety tip:** In AWS Console → **Billing → Budgets**, set a **$1 budget alert**.
+
+---
+
 ## Optional: Clean Up After Hackathon
 To avoid any future charges:
 ```powershell

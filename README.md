@@ -242,7 +242,7 @@ Includes dedicated regression & stress suites:
 Deployment guides and infrastructure templates are included:
 - **Render / Railway**: See [`DEPLOY.md`](DEPLOY.md) and [`render.yaml`](render.yaml)
 - **Docker**: Build and run with [`Dockerfile`](Dockerfile)
-- **AWS Serverless (SAM)**: Deploy API Gateway, EventBridge, 5× Lambdas, DynamoDB, SNS, SQS DLQ, and Step Functions via [`template.yaml`](template.yaml)
+- **AWS Serverless (SAM)**: Deploy API Gateway, EventBridge, 5× Lambdas, DynamoDB, SNS (Email/SMS publish + `POST /api/alerts/sns/subscribe`), SQS DLQ, CloudWatch EMF Dashboard, Bedrock (fact-integrity guardrail), Polly, and Step Functions via [`template.yaml`](template.yaml). Runs cleanly inside AWS Free Tier / **$200** new-account credits (see [`AWS_DEPLOY_CHECKLIST.md`](AWS_DEPLOY_CHECKLIST.md) for the full cost breakdown, $1 budget alert tip, and `sam delete` cleanup).
 
 ---
 
