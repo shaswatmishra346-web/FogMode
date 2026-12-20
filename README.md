@@ -193,7 +193,7 @@ FogMode/
 │   │   ├── engine/                # Risk engine, Monte Carlo, transfer time, uncertainty, Plan B, recommender
 │   │   ├── feeds/                 # Live rail provider, timetable service, weather & simulator
 │   │   └── handlers/              # API handler, trip evaluator, alert dispatcher, scheduler, escalation
-│   └── tests/                     # 84 unit, E2E, upgrade & judge edge-case tests
+│   └── tests/                     # 656 unit, E2E, edge-case & AWS SNS tests
 ├── tools/                         # Helper CLI scripts (live endpoint discovery)
 ├── .env.example                   # Safe environment variable template
 ├── .gitignore                     # Blocks .env, .venv, local DBs & secrets

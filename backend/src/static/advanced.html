@@ -73,9 +73,15 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
-<div style="background:#0B2D52;color:#FFFFFF;padding:10px 20px;font-family:system-ui,sans-serif;font-size:13px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-  <div><strong>DEMO / TECHNICAL VIEW</strong> &mdash; Judge &amp; developer diagnostics (charts, stress lab, backtest, benchmark). For ordinary passengers, use the main app.</div>
-  <a href="/" style="color:#FFFFFF;font-weight:700;text-decoration:underline;">&larr; Back to Passenger App</a>
+<div style="background:#0B2D52;color:#FFFFFF;padding:8px 20px;font-family:system-ui,sans-serif;font-size:13px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span style="background:rgba(56,189,248,0.18);color:#7DD3FC;border:1px solid rgba(56,189,248,0.35);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">UNIFIED VIEW</span>
+    <span><strong>DEMO / TECHNICAL VIEW</strong> &mdash; Judge &amp; developer diagnostics (3D scene, stress lab, backtest, benchmark).</span>
+  </div>
+  <div style="display:inline-flex;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:10px;padding:3px;gap:3px;">
+    <a href="/" style="color:#E2E8F0;text-decoration:none;padding:4px 12px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap;">&larr; Passenger App</a>
+    <span style="background:#FFFFFF;color:#0B2D52;padding:4px 12px;border-radius:7px;font-size:12px;font-weight:700;white-space:nowrap;">3D Demo Lab</span>
+  </div>
 </div>
 
   <!-- CLEAN TOP NAVIGATION BAR -->
@@ -377,7 +383,7 @@
           <div>
             <label for="in-phone" class="block text-xs font-medium text-slate-600 mb-1">Phone (+91...) or Email</label>
             <div class="flex gap-2">
-              <input id="in-phone" type="text" placeholder="+919256289094" value="+919256289094" class="mono flex-1 min-w-0 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
+              <input id="in-phone" type="text" placeholder="+919876543210 or email" value="" class="mono flex-1 min-w-0 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
               <button type="button" id="btn-test-alert" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition whitespace-nowrap">Send Test</button>
             </div>
             <div id="test-status" class="text-[11px] mono text-slate-500 mt-1.5 hidden"></div>
