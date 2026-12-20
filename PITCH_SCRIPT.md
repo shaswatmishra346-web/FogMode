@@ -41,5 +41,5 @@ In North India winter fog, a 10-minute delay on Train 1 is not the real problem.
 ---
 
 ## 2:45 – 3:00 | Close
-- **649 automated unit, invariant & integration tests passing** (`MOCK_AWS=true python -m unittest discover -s tests -q`), real Open-Meteo fog detection wired straight into risk scoring (zero API key needed), zero hardcoded secrets, zero SQLite handle leaks, works 100% offline or live on AWS via 1-click `deploy_aws.bat`.
+- **656 automated unit, invariant & integration tests passing** (`MOCK_AWS=true python -m unittest discover -s tests -q`), real Open-Meteo fog detection wired straight into risk scoring (zero API key needed), real AWS SNS Email/SMS publish & subscribe API, zero hardcoded secrets, zero SQLite handle leaks, works 100% offline or live on AWS via 1-click `deploy_aws.bat`.
 - **“Fog Mode tells you not just that your train is late, but how many minutes you have left to decide, and whether to stay, switch or get off here.”**

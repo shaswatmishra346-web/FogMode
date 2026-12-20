@@ -319,12 +319,101 @@ def _send_smtp_email(to_email: str, subject: str, body: str) -> tuple[str, str]:
     return f"smtp-{uuid.uuid4().hex[:8]}", "SMTP_EMAIL_DELIVERED"
 
 
+def _publish_aws_sns(
+    *,
+    topic_arn: str,
+    channel: str,
+    target: str,
+    subject: str,
+    body: str,
+    trip_id: str,
+    alert_type: str,
+) -> tuple[str, str]:
+    """Publish alert via AWS SNS: direct SMS PhoneNumber when channel='sms', else SNS TopicArn (Email/SMS subscribers)."""
+    import boto3
+
+    sns = boto3.client("sns", region_name=os.getenv("AWS_REGION", settings.AWS_REGION))
+    if channel == "sms" and target and target.startswith("+"):
+        resp = sns.publish(
+            PhoneNumber=target.strip(),
+            Message=body,
+            MessageAttributes={
+                "AWS.SNS.SMS.SMSType": {"DataType": "String", "StringValue": "Transactional"},
+                "trip_id": {"DataType": "String", "StringValue": trip_id},
+                "alert_type": {"DataType": "String", "StringValue": alert_type},
+            },
+        )
+        return resp.get("MessageId", "sns-sms-sent"), "AWS_SNS_DELIVERED"
+
+    resp = sns.publish(
+        TopicArn=topic_arn,
+        Subject=subject[:100],
+        Message=body,
+        MessageAttributes={
+            "trip_id": {"DataType": "String", "StringValue": trip_id},
+            "alert_type": {"DataType": "String", "StringValue": alert_type},
+        },
+    )
+    return resp.get("MessageId", "sns-sent"), "AWS_SNS_DELIVERED"
+
+
+def subscribe_to_sns_topic(channel: str, target: str) -> dict[str, Any]:
+    """Subscribe an Email or E.164 phone number to FogModeAlertsTopic (honestly skips when SNS isn't enabled)."""
+    use_mock = os.getenv("MOCK_AWS", str(settings.MOCK_AWS)).lower() in ("1", "true", "yes")
+    use_sns = os.getenv("USE_SNS", "false").lower() in ("1", "true", "yes")
+    topic_arn = os.getenv("SNS_TOPIC_ARN", settings.SNS_TOPIC_ARN).strip()
+    protocol = "email" if channel == "email" else "sms"
+
+    if not topic_arn or (use_mock and not use_sns):
+        return {
+            "subscribed": False,
+            "status": "SNS_NOT_CONFIGURED",
+            "protocol": protocol,
+            "message": (
+                "AWS SNS is not active in local mock mode. Deploy via deploy_aws.bat "
+                "(or set SNS_TOPIC_ARN + USE_SNS=true in .env) to enable live SNS Email/SMS subscriptions."
+            ),
+        }
+
+    try:
+        import boto3
+
+        sns = boto3.client("sns", region_name=os.getenv("AWS_REGION", settings.AWS_REGION))
+        resp = sns.subscribe(
+            TopicArn=topic_arn,
+            Protocol=protocol,
+            Endpoint=target.strip(),
+            ReturnSubscriptionArn=True,
+        )
+        sub_arn = resp.get("SubscriptionArn", "pending confirmation")
+        needs_confirm = protocol == "email" and "pending" in str(sub_arn).lower()
+        return {
+            "subscribed": True,
+            "status": "PENDING_CONFIRMATION" if needs_confirm else "CONFIRMED",
+            "protocol": protocol,
+            "subscription_arn": sub_arn,
+            "message": (
+                "Confirmation email sent by AWS SNS — click the link in your inbox to activate alerts."
+                if needs_confirm
+                else f"Subscribed {protocol.upper()} endpoint to AWS SNS alerts."
+            ),
+        }
+    except Exception as exc:
+        return {
+            "subscribed": False,
+            "status": "SNS_SUBSCRIBE_ERROR",
+            "protocol": protocol,
+            "message": f"AWS SNS subscribe failed: {str(exc)[:160]}",
+        }
+
+
 def dispatch_alert_detail(detail: dict[str, Any], repo=None) -> AlertRecord:
     """Format (optionally with Amazon Bedrock for Hinglish/Hindi), send via WhatsApp/SMS/SNS, and log ALERT# record."""
-    repo = repo or get_repository()
+    trip_id = detail["trip_id"]
+    if repo is None and trip_id != "test":
+        repo = get_repository()
     base_subject, base_body = format_alert_message(detail)
     subject, body, _copy_src = generate_alert_with_bedrock(detail, base_subject, base_body)
-    trip_id = detail["trip_id"]
     notif = detail.get("notification") or {"channel": "email", "target": "commuter@example.com"}
 
     # EventBridge at-least-once retry protection (DynamoDB conditional put idempotency guard)
@@ -354,7 +443,9 @@ def dispatch_alert_detail(detail: dict[str, Any], repo=None) -> AlertRecord:
         channel = "twilio_sms"
 
     use_mock = os.getenv("MOCK_AWS", str(settings.MOCK_AWS)).lower() in ("1", "true", "yes")
-    topic_arn = os.getenv("SNS_TOPIC_ARN", settings.SNS_TOPIC_ARN)
+    use_sns = os.getenv("USE_SNS", "false").lower() in ("1", "true", "yes")
+    topic_arn = os.getenv("SNS_TOPIC_ARN", settings.SNS_TOPIC_ARN).strip()
+    sns_enabled = bool(topic_arn) and (not use_mock or use_sns)
 
     sns_message_id = f"mock-sns-{uuid.uuid4().hex[:8]}"
     delivery_status = "SIMULATED_LOCAL"
@@ -374,21 +465,19 @@ def dispatch_alert_detail(detail: dict[str, Any], repo=None) -> AlertRecord:
             sns_message_id, delivery_status = _send_smtp_email(target, subject, body)
         except Exception as exc:
             delivery_status = f"SMTP_ERROR: {str(exc)[:60]}"
-    elif not use_mock and topic_arn:
-        import boto3
-
-        sns = boto3.client("sns")
-        resp = sns.publish(
-            TopicArn=topic_arn,
-            Subject=subject[:100],
-            Message=body,
-            MessageAttributes={
-                "trip_id": {"DataType": "String", "StringValue": trip_id},
-                "alert_type": {"DataType": "String", "StringValue": detail["alert_type"]},
-            },
-        )
-        sns_message_id = resp.get("MessageId", "sns-sent")
-        delivery_status = "AWS_SNS_DELIVERED"
+    elif sns_enabled:
+        try:
+            sns_message_id, delivery_status = _publish_aws_sns(
+                topic_arn=topic_arn,
+                channel=channel,
+                target=target,
+                subject=subject,
+                body=body,
+                trip_id=trip_id,
+                alert_type=detail["alert_type"],
+            )
+        except Exception as exc:
+            delivery_status = f"AWS_SNS_ERROR: {str(exc)[:120]}"
 
     sent_at = datetime.now(timezone.utc)
     if detail.get("evaluated_at"):
@@ -408,7 +497,7 @@ def dispatch_alert_detail(detail: dict[str, Any], repo=None) -> AlertRecord:
         subject=subject,
         body=body,
     )
-    if trip_id != "test":
+    if trip_id != "test" and repo is not None:
         repo.save_alert(trip_id, record)
     return record
 

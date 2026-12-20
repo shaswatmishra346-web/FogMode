@@ -69,7 +69,7 @@ from feeds.timetable_service import (
     lookup_trains,
 )
 from feeds.weather_service import get_station_fog_weather
-from handlers.alert_dispatcher import dispatch_alert_detail
+from handlers.alert_dispatcher import dispatch_alert_detail, subscribe_to_sns_topic
 from handlers.api_handler import (
     create_trip_action,
     delete_trip_action,
@@ -170,13 +170,41 @@ def _validate_trip_notification(channel: str, target: str, email: Optional[str],
             raise HTTPException(status_code=422, detail=f"Family phone: {msg}")
 
 
+class SnsSubscribeRequest(BaseModel):
+    channel: str = "email"
+    target: str
+
+
+@app.post("/alerts/sns/subscribe")
+@app.post("/api/alerts/sns/subscribe")
+def sns_subscribe(req: SnsSubscribeRequest, request: Request):
+    """Subscribe an Email or E.164 phone number to FogModeAlertsTopic (AWS SNS)."""
+    _check_rate_limit(request, "sns_subscribe", max_requests=10, window_sec=60.0)
+    ch = (req.channel or "email").strip().lower()
+    if ch == "email":
+        ok, norm = validate_email(req.target)
+    elif ch == "sms":
+        ok, norm = validate_phone(req.target)
+    else:
+        raise HTTPException(status_code=422, detail="channel must be 'email' or 'sms'.")
+    if not ok:
+        raise HTTPException(status_code=422, detail=norm)
+    res = subscribe_to_sns_topic(ch, norm)
+    logger.info("SNS subscribe requested (%s -> %s): %s", ch, mask_contact(norm), res.get("status"))
+    return res
+
+
 @app.get("/health")
 def health():
+    use_mock = os.getenv("MOCK_AWS", "true").lower() in ("1", "true", "yes")
+    use_sns = os.getenv("USE_SNS", "false").lower() in ("1", "true", "yes")
+    sns_arn = os.getenv("SNS_TOPIC_ARN", "").strip()
     return {
         "status": "ok",
         "mock_aws": os.getenv("MOCK_AWS", "true"),
         "storage": "sqlite" if os.getenv("USE_SQLITE", "true").lower() in ("1", "true", "yes") else "memory",
         "live_api_configured": LiveRailFeedProvider.is_configured(),
+        "sns_configured": bool(sns_arn) and (not use_mock or use_sns),
         "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN")),
         "smtp_configured": bool(os.getenv("SMTP_HOST") and os.getenv("SMTP_USER") and os.getenv("SMTP_PASS")),
     }

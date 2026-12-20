@@ -40,6 +40,7 @@ Globals:
         SNS_TOPIC_ARN: !Ref FogModeAlertsTopic
         FEED_PROVIDER: simulator
         MOCK_AWS: "false"
+        USE_SNS: "true"
         USE_BEDROCK: !Ref UseBedrockCopy
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         BEDROCK_REGION: !Ref BedrockRegion
@@ -155,6 +156,19 @@ Resources:
             EventBusName: !Ref FogModeEventBus
         - SNSPublishMessagePolicy:
             TopicName: !GetAtt FogModeAlertsTopic.TopicName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Subscribe
+                - sns:ListSubscriptionsByTopic
+              Resource: !Ref FogModeAlertsTopic
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  aws:RequestedRegion: !Ref AWS::Region
         - StepFunctionsExecutionPolicy:
             StateMachineName: !GetAtt CriticalEscalationStateMachine.Name
       Events:
@@ -221,6 +235,13 @@ Resources:
         - DynamoDBWritePolicy:
             TableName: !Ref FogModeTable
         - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  aws:RequestedRegion: !Ref AWS::Region
             - Effect: Allow
               Action:
                 - polly:SynthesizeSpeech

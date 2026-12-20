@@ -35,7 +35,7 @@ from engine.transfer_time import load_stations_data
 from engine.uncertainty import fuse_telemetry_sources
 from feeds.simulator import SCENARIOS_META
 from feeds.timetable_service import search_stations
-from handlers.alert_dispatcher import dispatch_alert_detail, format_alert_message
+from handlers.alert_dispatcher import dispatch_alert_detail, format_alert_message, subscribe_to_sns_topic
 from handlers.history_collector import collect_live_history_samples
 from handlers.trip_evaluator import build_eventbridge_detail, emit_risk_changed_event, evaluate_single_trip
 from feeds.live_rail_provider import LiveRailFeedProvider, fetch_live_train_status
@@ -521,6 +521,8 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
     try:
         if method == "GET" and path.rstrip("/") == "/health":
             use_mock = os.getenv("MOCK_AWS", str(settings.MOCK_AWS)).lower() in ("1", "true", "yes")
+            use_sns = os.getenv("USE_SNS", "false").lower() in ("1", "true", "yes")
+            sns_arn = os.getenv("SNS_TOPIC_ARN", settings.SNS_TOPIC_ARN).strip()
             return _json_response(
                 200,
                 {
@@ -529,6 +531,8 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
                     "live_api_configured": bool(
                         os.getenv("IRCTC_API_KEY") or os.getenv("RAPIDAPI_KEY") or os.getenv("RAIL_API_URL")
                     ),
+                    "sns_configured": bool(sns_arn) and (not use_mock or use_sns),
+                    "twilio_configured": bool(os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN")),
                     "bedrock_enabled": os.getenv("USE_BEDROCK", "false").lower() in ("1", "true", "yes"),
                 },
             )
@@ -576,6 +580,22 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
 
         if method == "POST" and path.rstrip("/") == "/history/collect":
             return _json_response(200, collect_live_history_samples(repo=get_repository()))
+
+        if method == "POST" and path.rstrip("/") == "/alerts/sns/subscribe":
+            from common.security import validate_email, validate_phone
+
+            b = body_dict or {}
+            ch = str(b.get("channel", "email")).lower()
+            target = str(b.get("target", "")).strip()
+            if ch == "email":
+                ok, norm = validate_email(target)
+            elif ch == "sms":
+                ok, norm = validate_phone(target)
+            else:
+                return _json_response(422, {"error": "channel must be 'email' or 'sms'."})
+            if not ok:
+                return _json_response(422, {"error": norm})
+            return _json_response(200, subscribe_to_sns_topic(ch, norm))
 
         if method == "POST" and path.rstrip("/") == "/alerts/test":
             now = datetime.now(timezone.utc)
