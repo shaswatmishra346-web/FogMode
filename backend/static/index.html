@@ -285,24 +285,43 @@
     }
     .seg-toggle {
       display: inline-flex;
+      align-items: center;
       background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 2px;
+      gap: 2px;
       width: 100%;
+    }
+    .topbar-right .seg-toggle {
+      width: auto;
+      flex: 0 0 auto;
     }
     .seg-btn {
       flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       border: 0;
       background: transparent;
       color: var(--text-secondary);
       font-family: inherit;
       font-size: 12px;
       font-weight: 600;
-      padding: 5px 8px;
+      line-height: 1.2;
+      padding: 5px 10px;
       border-radius: 6px;
       cursor: pointer;
-      transition: all 0.14s ease;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .topbar-right .seg-btn {
+      flex: 0 0 auto;
+    }
+    .seg-btn:hover:not(.active) {
+      color: var(--text);
+      background: var(--surface-hover);
     }
     .seg-btn.active {
       background: var(--surface);
@@ -1597,6 +1616,12 @@
       .clock-pill { display: none; }
       .app-footer { padding: 14px 16px; }
     }
+    @media (max-width: 640px) {
+      #globalFeedBadge { display: none; }
+      .topbar-right { gap: 6px; }
+      .topbar-right .seg-btn { padding: 5px 8px; font-size: 11px; }
+      .view-switch-passenger { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -1691,9 +1716,9 @@
             <span id="istClock">--:--:-- IST</span>
           </span>
           <span class="badge info" id="globalFeedBadge">CHECKING</span>
-          <div class="seg-toggle" role="navigation" aria-label="Switch view" style="flex-shrink:0;">
-            <span class="seg-btn active" style="cursor:default;padding:5px 10px;font-size:12px;white-space:nowrap;">Passenger</span>
-            <a href="/advanced?mode=demo" class="seg-btn" style="text-decoration:none;padding:5px 10px;font-size:12px;white-space:nowrap;" title="Open 3D Fog Demo &amp; Technical Lab">3D Lab →</a>
+          <div class="seg-toggle view-switch" role="navigation" aria-label="Switch view">
+            <span class="seg-btn active view-switch-passenger" style="cursor:default;" data-i18n="switchPassenger">Passenger</span>
+            <a href="/advanced?mode=demo" class="seg-btn" title="Open 3D Fog Demo &amp; Technical Lab" data-i18n="switchLab">3D Lab &rarr;</a>
           </div>
           <button type="button" class="btn btn-primary btn-sm" onclick="navigateView('wizard')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -2785,6 +2810,8 @@
         footerNote: "Fog Mode — Connecting train monitor for Indian Railways passengers.",
         demoLink: "Live winter-fog demo →",
         advancedLink: "Advanced / Technical view",
+        switchPassenger: "Passenger",
+        switchLab: "3D Lab →",
         statusSafe: "Safe",
         statusWatch: "Be ready",
         statusRisk: "At risk",
@@ -2984,6 +3011,8 @@
         footerNote: "फ़ॉग मोड — भारतीय रेल यात्रियों के लिए कनेक्टिंग ट्रेन निगरानी।",
         demoLink: "लाइव कोहरा डेमो →",
         advancedLink: "उन्नत / तकनीकी दृश्य",
+        switchPassenger: "यात्री",
+        switchLab: "3D लैब →",
         statusSafe: "सुरक्षित",
         statusWatch: "तैयार रहें",
         statusRisk: "खतरे में",

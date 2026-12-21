@@ -78,9 +78,9 @@
     <span style="background:rgba(56,189,248,0.18);color:#7DD3FC;border:1px solid rgba(56,189,248,0.35);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">UNIFIED VIEW</span>
     <span><strong>DEMO / TECHNICAL VIEW</strong> &mdash; Judge &amp; developer diagnostics (3D scene, stress lab, backtest, benchmark).</span>
   </div>
-  <div style="display:inline-flex;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:10px;padding:3px;gap:3px;">
-    <a href="/" style="color:#E2E8F0;text-decoration:none;padding:4px 12px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap;">&larr; Passenger App</a>
-    <span style="background:#FFFFFF;color:#0B2D52;padding:4px 12px;border-radius:7px;font-size:12px;font-weight:700;white-space:nowrap;">3D Demo Lab</span>
+  <div style="display:inline-flex;align-items:center;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);border-radius:10px;padding:3px;gap:3px;flex-shrink:0;">
+    <a href="/" style="display:inline-flex;align-items:center;color:#E2E8F0;text-decoration:none;padding:5px 12px;border-radius:7px;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;transition:background 0.14s ease,color 0.14s ease;" onmouseover="this.style.background='rgba(255,255,255,0.16)';this.style.color='#FFFFFF';" onmouseout="this.style.background='transparent';this.style.color='#E2E8F0';">&larr; Passenger App</a>
+    <span style="display:inline-flex;align-items:center;background:#FFFFFF;color:#0B2D52;padding:5px 12px;border-radius:7px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;cursor:default;">3D Demo Lab</span>
   </div>
 </div>
 
@@ -108,10 +108,11 @@
       </nav>
 
       <!-- Mode Toggle + Live/Demo Controls -->
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold whitespace-nowrap transition">&larr; Passenger</a>
         <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-          <button type="button" id="mode-real" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white transition">Real Train</button>
-          <button type="button" id="mode-demo" class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition">Demo Sim</button>
+          <button type="button" id="mode-real" class="px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer bg-slate-900 text-white transition">Real Train</button>
+          <button type="button" id="mode-demo" class="px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer text-slate-600 hover:text-slate-900 transition">Demo Sim</button>
         </div>
         <div id="sim-playback-controls" class="hidden items-center gap-1.5">
           <button type="button" id="btn-play" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition shadow-sm">Play Live</button>
@@ -126,15 +127,18 @@
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
 
     <!-- SCENARIO PILL BAR (shown in Demo Sim mode) -->
-    <div id="scenario-bar" class="hidden flex-wrap items-center justify-between gap-3">
-      <div id="scenario-tabs" class="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-sc="winter_fog_cascade" class="sc-btn pill-active px-3 py-1.5 rounded-full text-xs font-semibold border transition">Winter Fog</button>
-        <button type="button" data-sc="patchy_signal_dropout" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Patchy GPS</button>
-        <button type="button" data-sc="platform_swap_crunch" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Platform Swap</button>
-        <button type="button" data-sc="backup_train_escalation" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Backup Cancelled</button>
-        <button type="button" data-sc="mutual_fog_recovery" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Both Delayed</button>
-        <button type="button" data-sc="leg2_cancelled_stranded" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Last Train Risk</button>
-        <button type="button" data-sc="live_irctc" class="sc-btn pill-idle px-3 py-1.5 rounded-full text-xs font-semibold border transition">Live IRCTC</button>
+    <div id="scenario-bar" class="hidden flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Try Scenario:</span>
+        <div id="scenario-tabs" class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-sc="winter_fog_cascade" class="sc-btn pill-active px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Winter Fog</button>
+          <button type="button" data-sc="patchy_signal_dropout" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Patchy GPS</button>
+          <button type="button" data-sc="platform_swap_crunch" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Platform Swap</button>
+          <button type="button" data-sc="backup_train_escalation" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Backup Cancelled</button>
+          <button type="button" data-sc="mutual_fog_recovery" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Both Delayed</button>
+          <button type="button" data-sc="leg2_cancelled_stranded" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Last Train Risk</button>
+          <button type="button" data-sc="live_irctc" class="sc-btn pill-idle px-3 py-1 rounded-full text-xs font-semibold border transition cursor-pointer">Live IRCTC</button>
+        </div>
       </div>
       <div class="mono text-xs text-slate-500 flex items-center gap-2">
         <span id="badge-antispam" class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">0 False Alarms Blocked</span>
@@ -151,31 +155,64 @@
 
         <!-- 3D Station Diorama Card -->
         <div class="card overflow-hidden">
-          <div class="relative h-[380px] sm:h-[420px] bg-slate-900">
+          <!-- Compact Header + Visual Legend -->
+          <div class="px-4 py-2.5 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-900">Live 3D Station View <span class="font-normal text-slate-400">· Drag to rotate, scroll to zoom</span></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>First Train</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Next Train</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>You (Walk)</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500 inline-block"></span>Backup</span>
+            </div>
+          </div>
+
+          <div class="relative h-[330px] sm:h-[360px] bg-slate-900">
             <div id="viewport-3d" class="absolute inset-0"></div>
 
             <!-- Minimal Top-Left Status Pills -->
-            <div class="absolute top-4 left-4 z-10 flex items-center gap-2 pointer-events-none">
+            <div class="absolute top-3.5 left-3.5 z-10 flex items-center gap-2 pointer-events-none">
               <span id="stage-state" class="mono text-xs font-bold px-3 py-1 rounded-full bg-emerald-500 text-white shadow">GREEN · SAFE</span>
               <span id="stage-fresh" class="mono text-xs font-medium px-2.5 py-1 rounded-full bg-slate-900/80 text-slate-100 backdrop-blur border border-white/15">LIVE GPS</span>
             </div>
 
             <!-- Minimal Top-Right Camera Switcher -->
-            <div class="absolute top-4 right-4 z-10 flex items-center gap-1 bg-slate-900/75 p-1 rounded-lg backdrop-blur border border-white/15">
-              <button type="button" data-cam="overview" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-white text-slate-900">Overview</button>
-              <button type="button" data-cam="bridge" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white">Footbridge</button>
-              <button type="button" data-cam="train1" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white">Train 1</button>
+            <div class="absolute top-3.5 right-3.5 z-10 flex items-center gap-1 bg-slate-900/75 p-1 rounded-lg backdrop-blur border border-white/15">
+              <button type="button" data-cam="overview" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-white text-slate-900 cursor-pointer">Overview</button>
+              <button type="button" data-cam="bridge" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white cursor-pointer">Footbridge</button>
+              <button type="button" data-cam="train1" class="cam-btn px-2.5 py-1 rounded text-[11px] font-semibold text-slate-200 hover:text-white cursor-pointer">Train 1</button>
             </div>
+          </div>
 
-            <!-- Subtle Bottom Telemetry Bar -->
-            <div class="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/80 backdrop-blur-md border border-white/10 px-4 py-2 text-white mono text-xs">
-              <div class="flex flex-wrap items-center gap-4">
-                <span id="hud-t1" class="text-sky-300 font-semibold">12180 (+2.0m)</span>
-                <span id="hud-xfer" class="text-amber-300">Plat 3 → 5 (5.5m)</span>
-                <span id="hud-slack" class="text-emerald-300 font-semibold">Slack +10.4m</span>
-              </div>
-              <span class="text-slate-400">Poll <strong id="mc-poll-pill" class="text-white">15m</strong> · Tick <strong id="stage-tick" class="text-white">0</strong></span>
+          <!-- Clear 4-Column Plain-English Summary Strip (Full Info, Zero Jargon) -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 bg-white border-t border-slate-100">
+            <div class="px-4 py-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">First Train (Arriving)</div>
+              <div id="hud-t1" class="mono text-sm font-bold text-slate-900 mt-0.5">12180 (+2.0m)</div>
+              <div id="hud-t1-sub" class="text-[11px] text-slate-500 mt-0.5">Small delay</div>
             </div>
+            <div class="px-4 py-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Platform Walk Time</div>
+              <div id="hud-xfer" class="mono text-sm font-bold text-slate-900 mt-0.5">Plat 3 → 5 (5.5m)</div>
+              <div id="hud-xfer-sub" class="text-[11px] text-slate-500 mt-0.5">Via footbridge</div>
+            </div>
+            <div class="px-4 py-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Time Left To Spare</div>
+              <div id="hud-slack" class="mono text-sm font-bold text-emerald-600 mt-0.5">Slack +10.4m</div>
+              <div id="hud-slack-sub" class="text-[11px] text-emerald-700 font-medium mt-0.5">Comfortable buffer</div>
+            </div>
+            <div class="px-4 py-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Check Rate</div>
+              <div class="mono text-sm font-bold text-slate-900 mt-0.5">Every <span id="mc-poll-pill">15m</span></div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Update #<span id="stage-tick">0</span> · <span id="hud-vis">Clear</span></div>
+            </div>
+          </div>
+
+          <!-- Plain-English One-Line Summary -->
+          <div class="px-4 py-2.5 bg-slate-50/80 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-700">
+            <span class="w-2 h-2 rounded-full bg-blue-500 shrink-0" id="hud-plain-dot"></span>
+            <span id="hud-plain-line">Train is approaching the junction. Walk across the footbridge after arrival to catch your connecting train.</span>
           </div>
 
           <!-- Clean One-Click Delay Simulator Bar (shown in Demo Sim mode) -->
@@ -321,6 +358,7 @@
               <input id="in-dep-time" type="time" value="18:40" class="mono w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500" />
             </div>
           </div>
+          <div id="adv-autofill-status" class="text-[11px] text-slate-500 min-h-[14px]"></div>
 
           <div class="grid grid-cols-2 gap-2.5">
             <div>
@@ -835,21 +873,21 @@
     function setAppMode(mode) {
       appMode = mode;
       const isDemo = mode === "demo";
-      document.getElementById("mode-real").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold transition " + (!isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
-      document.getElementById("mode-demo").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold transition " + (isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
+      document.getElementById("mode-real").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer transition " + (!isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
+      document.getElementById("mode-demo").className = "px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer transition " + (isDemo ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900");
       const scBar = document.getElementById("scenario-bar");
       const simBar = document.getElementById("delay-sim-bar");
       const pbCtrl = document.getElementById("sim-playback-controls");
       if (isDemo) {
-        scBar.classList.remove("hidden"); scBar.classList.add("flex");
-        simBar.classList.remove("hidden"); simBar.classList.add("flex");
-        pbCtrl.classList.remove("hidden"); pbCtrl.classList.add("flex");
+        if (scBar) { scBar.classList.remove("hidden"); scBar.classList.add("flex"); }
+        if (simBar) { simBar.classList.remove("hidden"); simBar.classList.add("flex"); }
+        if (pbCtrl) { pbCtrl.classList.remove("hidden"); pbCtrl.classList.add("flex"); }
         if (currentScenario === "live_irctc") currentScenario = "winter_fog_cascade";
       } else {
         stopAutoPlay();
-        scBar.classList.add("hidden"); scBar.classList.remove("flex");
-        simBar.classList.add("hidden"); simBar.classList.remove("flex");
-        pbCtrl.classList.add("hidden"); pbCtrl.classList.remove("flex");
+        if (scBar) { scBar.classList.add("hidden"); scBar.classList.remove("flex"); }
+        if (simBar) { simBar.classList.add("hidden"); simBar.classList.remove("flex"); }
+        if (pbCtrl) { pbCtrl.classList.add("hidden"); pbCtrl.classList.remove("flex"); }
         currentScenario = "live_irctc";
       }
       createLiveTrip();
@@ -883,85 +921,193 @@
     });
 
     function buildTodayIsoPair(arrHHMM, depHHMM) {
-      const today = new Date().toISOString().slice(0, 10);
+      // Convert IST (UTC+05:30) wall-clock inputs accurately to UTC ISO strings
+      const istNow = new Date(Date.now() + 330 * 60000);
+      const y = istNow.getUTCFullYear();
+      const m = istNow.getUTCMonth();
+      const d = istNow.getUTCDate();
       const aParts = (arrHHMM || "18:22").split(":").map(Number);
       const dParts = (depHHMM || "18:40").split(":").map(Number);
-      const arrDt = new Date(`${today}T${String(aParts[0] || 18).padStart(2, "0")}:${String(aParts[1] || 22).padStart(2, "0")}:00Z`);
-      const depDt = new Date(`${today}T${String(dParts[0] || 18).padStart(2, "0")}:${String(dParts[1] || 40).padStart(2, "0")}:00Z`);
+      const ah = Number.isFinite(aParts[0]) ? aParts[0] : 18;
+      const am = Number.isFinite(aParts[1]) ? aParts[1] : 22;
+      const dh = Number.isFinite(dParts[0]) ? dParts[0] : 18;
+      const dm = Number.isFinite(dParts[1]) ? dParts[1] : 40;
+      const arrDt = new Date(Date.UTC(y, m, d, ah, am, 0) - 330 * 60000);
+      const depDt = new Date(Date.UTC(y, m, d, dh, dm, 0) - 330 * 60000);
       if (depDt <= arrDt) depDt.setUTCDate(depDt.getUTCDate() + 1);
       return [arrDt.toISOString(), depDt.toISOString()];
+    }
+
+    function todayIstIsoDate() {
+      return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    }
+
+    function setAdvStatus(msg, tone = "muted") {
+      const el = document.getElementById("adv-autofill-status");
+      if (!el) return;
+      el.textContent = msg || "";
+      el.className = "text-[11px] min-h-[14px] " + (
+        tone === "ok" ? "text-emerald-700 font-medium" :
+        tone === "error" ? "text-rose-600 font-medium" :
+        "text-slate-500"
+      );
+    }
+
+    let advFetchTimer = null;
+    async function fetchJsonFast(url, timeoutMs = 4500) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (_) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function autoFetchAdvancedTimings(which = "both") {
+      const dateStr = todayIstIsoDate();
+      const station = document.getElementById("in-station").value;
+      const dest = document.getElementById("in-dest").value.trim();
+      const t1 = (document.getElementById("in-leg1").value || "").replace(/\D/g, "");
+      const t2 = (document.getElementById("in-leg2").value || "").replace(/\D/g, "");
+      const wantL1 = (which === "both" || which === "leg1") && t1.length >= 4;
+      const wantL2 = (which === "both" || which === "leg2") && t2.length >= 4;
+      if (!wantL1 && !wantL2) return;
+
+      setAdvStatus(`Fetching timetable${wantL1 ? " & live status" : ""}…`);
+      const [d1, ld, d2] = await Promise.all([
+        wantL1
+          ? fetchJsonFast(`/api/trains/${encodeURIComponent(t1)}/schedule?date=${encodeURIComponent(dateStr)}&to=${encodeURIComponent(station)}`)
+          : Promise.resolve(null),
+        wantL1
+          ? fetchJsonFast(`/api/irctc/live/${encodeURIComponent(t1)}`, 3500)
+          : Promise.resolve(null),
+        wantL2
+          ? fetchJsonFast(`/api/trains/${encodeURIComponent(t2)}/schedule?date=${encodeURIComponent(dateStr)}&from=${encodeURIComponent(station)}&to=${encodeURIComponent(dest)}`)
+          : Promise.resolve(null),
+      ]);
+
+      const parts = [];
+      if (d1 && d1.found && d1.train && d1.train.arrival_ist) {
+        document.getElementById("in-arr-time").value = d1.train.arrival_ist.slice(0, 5);
+        parts.push(`L1 ${t1}: ${d1.train.arrival_ist.slice(0, 5)} IST`);
+        if (d1.train.to_station_matched === false) parts.push(`(check ${station} stop)`);
+      }
+      if (ld && ld.mode === "LIVE_DATA" && ld.data) {
+        const dMin = Math.round(Number(ld.data.delay_min || 0));
+        document.getElementById("in-manual-delay").placeholder = `Live: ${dMin} min`;
+        parts.push(`Live delay ${dMin}m`);
+      }
+      if (d2 && d2.found && d2.train && d2.train.departure_ist) {
+        document.getElementById("in-dep-time").value = d2.train.departure_ist.slice(0, 5);
+        parts.push(`L2 ${t2}: ${d2.train.departure_ist.slice(0, 5)} IST`);
+      }
+
+      if (parts.length) {
+        setAdvStatus(`Auto-filled · ${parts.join(" · ")}`, "ok");
+      } else {
+        setAdvStatus("Timetable not found — enter IST time manually.", "muted");
+      }
     }
 
     async function createLiveTrip() {
       stopAutoPlay();
       prevAlertCount = 0;
-      const station = document.getElementById("in-station").value;
-      const destInput = document.getElementById("in-dest").value.trim();
-      const destMap = {
-        CNB: "Lucknow Jn (LKO)", NDLS: "Agra Cantt (AGC)",
-        LKO: "Varanasi Jn (BSB)", PRYJ: "Howrah Jn (HWH)", AGC: "Lucknow Jn (LKO)"
-      };
-      const [arrIso, depIso] = buildTodayIsoPair(
-        document.getElementById("in-arr-time").value,
-        document.getElementById("in-dep-time").value
-      );
-      const p1Val = document.getElementById("in-p1").value.trim() || "3";
-      const payload = {
-        leg1: {
-          train_id: document.getElementById("in-leg1").value.trim() || "12180",
-          origin: "Origin Junction",
-          interchange: station,
-          scheduled_arrival: arrIso,
-          platform: p1Val,
-        },
-        leg2: {
-          train_id: document.getElementById("in-leg2").value.trim() || "12380",
-          interchange: station,
-          destination: destInput || destMap[station] || "Lucknow Jn (LKO)",
-          scheduled_departure: depIso,
-          platform: document.getElementById("in-plat2").value === "TBD" ? null : document.getElementById("in-plat2").value,
-        },
-        mobility_profile: document.getElementById("in-mob").value,
-        heavy_luggage: document.getElementById("chk-luggage").checked,
-        fob_outage: document.getElementById("chk-fob").checked,
-        coach_position: document.getElementById("in-coach").value,
-        green_threshold_pct: Number(document.getElementById("in-green-th").value || 80),
-        yellow_threshold_pct: 50,
-        demo_scenario: appMode === "real" ? "live_irctc" : currentScenario,
-        notification: {
-          channel: document.getElementById("in-channel").value,
-          target: document.getElementById("in-phone").value.trim() || "commuter@example.com",
-          language: document.getElementById("in-lang").value,
-          family_contact: document.getElementById("in-family").value.trim() || null,
-        },
-      };
-      const res = await fetch("/trips", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      let detail = await res.json();
-      currentTripId = detail.trip.trip_id;
+      const btn = document.getElementById("btn-apply-trip");
+      const origLabel = btn ? btn.textContent : "Check Risk";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Checking…";
+        btn.classList.add("opacity-75");
+      }
+      try {
+        const station = document.getElementById("in-station").value;
+        const destInput = document.getElementById("in-dest").value.trim();
+        const destMap = {
+          CNB: "Lucknow Jn (LKO)", NDLS: "Agra Cantt (AGC)",
+          LKO: "Varanasi Jn (BSB)", PRYJ: "Howrah Jn (HWH)", AGC: "Lucknow Jn (LKO)"
+        };
+        const [arrIso, depIso] = buildTodayIsoPair(
+          document.getElementById("in-arr-time").value,
+          document.getElementById("in-dep-time").value
+        );
+        const p1Val = document.getElementById("in-p1").value.trim() || "3";
+        const payload = {
+          leg1: {
+            train_id: document.getElementById("in-leg1").value.trim() || "12180",
+            origin: "Origin Junction",
+            interchange: station,
+            scheduled_arrival: arrIso,
+            platform: p1Val,
+          },
+          leg2: {
+            train_id: document.getElementById("in-leg2").value.trim() || "12380",
+            interchange: station,
+            destination: destInput || destMap[station] || "Lucknow Jn (LKO)",
+            scheduled_departure: depIso,
+            platform: document.getElementById("in-plat2").value === "TBD" ? null : document.getElementById("in-plat2").value,
+          },
+          travel_date: todayIstIsoDate(),
+          mobility_profile: document.getElementById("in-mob").value,
+          heavy_luggage: document.getElementById("chk-luggage").checked,
+          fob_outage: document.getElementById("chk-fob").checked,
+          coach_position: document.getElementById("in-coach").value,
+          green_threshold_pct: Number(document.getElementById("in-green-th").value || 80),
+          yellow_threshold_pct: 50,
+          demo_scenario: appMode === "real" ? "live_irctc" : currentScenario,
+          notification: {
+            channel: document.getElementById("in-channel").value,
+            target: document.getElementById("in-phone").value.trim() || "commuter@example.com",
+            language: document.getElementById("in-lang").value,
+            family_contact: document.getElementById("in-family").value.trim() || null,
+          },
+        };
+        const res = await fetch("/trips", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const detail = await res.json();
+        if (!res.ok) {
+          setAdvStatus(detail.detail || detail.error || `Error (${res.status}) while checking risk.`, "error");
+          return;
+        }
+        let finalDetail = detail;
+        currentTripId = detail.trip.trip_id;
 
-      // If user typed a manual current delay in Real Train Mode, apply it immediately
-      const manualDelayRaw = document.getElementById("in-manual-delay").value.trim();
-      if (appMode === "real" && manualDelayRaw !== "") {
-        const dVal = Number(manualDelayRaw);
-        if (!Number.isNaN(dVal) && dVal >= 0) {
-          const injRes = await fetch(`/trips/${currentTripId}/inject`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              leg1_delay_min: dVal,
-              leg1_staleness_min: 1,
-              leg1_platform: p1Val,
-              visibility: dVal >= 8 ? "FOG" : "CLEAR",
-            }),
-          });
-          detail = await injRes.json();
+        // If user typed a manual current delay in Real Train Mode, apply it immediately
+        const manualDelayRaw = document.getElementById("in-manual-delay").value.trim();
+        if (appMode === "real" && manualDelayRaw !== "") {
+          const dVal = Number(manualDelayRaw);
+          if (!Number.isNaN(dVal) && dVal >= 0) {
+            const injRes = await fetch(`/trips/${currentTripId}/inject`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                leg1_delay_min: dVal,
+                leg1_staleness_min: 1,
+                leg1_platform: p1Val,
+                visibility: dVal >= 8 ? "FOG" : "CLEAR",
+              }),
+            });
+            if (injRes.ok) finalDetail = await injRes.json();
+          }
+        }
+        applyBackendDetail(finalDetail, true);
+        setAdvStatus(`✓ Updated (${finalDetail.trip.leg1.train_id} → ${finalDetail.trip.leg2.train_id})`, "ok");
+      } catch (err) {
+        setAdvStatus("Could not reach server. Please try again.", "error");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origLabel;
+          btn.classList.remove("opacity-75");
         }
       }
-      applyBackendDetail(detail, true);
     }
 
     async function stepTick() {
@@ -1102,12 +1248,44 @@
       stEl.textContent = `${a.status_color} · ${a.risk_state.replace("_", " ")}`;
       stEl.className = `mono text-xs font-bold px-3 py-1 rounded-full text-white shadow ${colorBadge}`;
 
+      const delayProj = a.telemetry.leg1_projected_delay_min;
+      const slackMin = a.expected_slack_min;
+      const fromP = a.transfer.from_platform || "TBD";
+      const toP = a.transfer.to_platform || "TBD";
       document.getElementById("stage-fresh").textContent = `${a.telemetry.leg1_freshness} GPS (${Math.round(a.telemetry.leg1_staleness_min)}m)`;
-      document.getElementById("hud-t1").textContent = `${d.trip.leg1.train_id} (+${a.telemetry.leg1_projected_delay_min.toFixed(1)}m)`;
-      document.getElementById("hud-xfer").textContent = `Plat ${a.transfer.from_platform || "TBD"} → ${a.transfer.to_platform || "TBD"} (${a.transfer.total_mu_min.toFixed(1)}m)`;
-      document.getElementById("hud-slack").textContent = `Slack ${a.expected_slack_min >= 0 ? "+" : ""}${a.expected_slack_min.toFixed(1)}m`;
+      document.getElementById("hud-t1").textContent = `${d.trip.leg1.train_id} (+${delayProj.toFixed(1)}m)`;
+      document.getElementById("hud-xfer").textContent = `Plat ${fromP} → ${toP} (${a.transfer.total_mu_min.toFixed(1)}m)`;
+      const slackEl = document.getElementById("hud-slack");
+      slackEl.textContent = slackMin >= 0 ? `+${slackMin.toFixed(1)}m spare` : `${Math.abs(slackMin).toFixed(1)}m short`;
+      slackEl.className = "mono text-sm font-bold mt-0.5 " + (a.status_color === "GREEN" ? "text-emerald-600" : (a.status_color === "YELLOW" ? "text-amber-600" : "text-red-600"));
       document.getElementById("stage-tick").textContent = String(a.tick);
       document.getElementById("mc-poll-pill").textContent = `${a.adaptive_poll_interval_min || 15}m`;
+
+      const t1Sub = document.getElementById("hud-t1-sub");
+      if (t1Sub) t1Sub.textContent = delayProj <= 2 ? "Running on time" : (delayProj < 15 ? "Slightly delayed" : "Heavily delayed");
+      const xferSub = document.getElementById("hud-xfer-sub");
+      if (xferSub) xferSub.textContent = (fromP !== "TBD" && fromP === toP) ? "Same platform (easy)" : (fromP === "TBD" || toP === "TBD" ? "Includes TBD buffer" : "Via footbridge");
+      const slackSub = document.getElementById("hud-slack-sub");
+      if (slackSub) {
+        slackSub.textContent = slackMin >= 10 ? "Comfortable buffer" : (slackMin >= 0 ? "Tight — walk briskly" : "Not enough time!");
+        slackSub.className = "text-[11px] font-medium mt-0.5 " + (a.status_color === "GREEN" ? "text-emerald-700" : (a.status_color === "YELLOW" ? "text-amber-700" : "text-red-600"));
+      }
+      const visEl = document.getElementById("hud-vis");
+      if (visEl) visEl.textContent = a.telemetry.visibility === "FOG" ? "Foggy" : "Clear";
+      const plainDot = document.getElementById("hud-plain-dot");
+      if (plainDot) plainDot.className = "w-2 h-2 rounded-full shrink-0 " + (a.status_color === "GREEN" ? "bg-emerald-500" : (a.status_color === "YELLOW" ? "bg-amber-500" : "bg-red-500"));
+      const plainLine = document.getElementById("hud-plain-line");
+      if (plainLine) {
+        if (a.leg2_cancelled) {
+          plainLine.textContent = `Connecting Train ${d.trip.leg2.train_id} is cancelled. Check the Backup Trains card below right away.`;
+        } else if (slackMin >= 10) {
+          plainLine.textContent = `Easy connection: Train ${d.trip.leg1.train_id} is +${Math.round(delayProj)} min late. After a ~${a.transfer.total_mu_min.toFixed(1)} min walk (Plat ${fromP} → ${toP}), you still have ~${Math.round(slackMin)} min spare.`;
+        } else if (slackMin >= 0) {
+          plainLine.textContent = `Tight connection: Only ~${Math.round(slackMin)} min spare after walking ~${a.transfer.total_mu_min.toFixed(1)} min (Plat ${fromP} → ${toP}). Move toward the exit door before arrival.`;
+        } else {
+          plainLine.textContent = `Missed risk: You are short by ~${Math.abs(Math.round(slackMin))} min for Train ${d.trip.leg2.train_id}. See Plan B or Backup Trains below.`;
+        }
+      }
 
       // Monte Carlo KPI
       const makePct = Math.round(a.make_probability_pct ?? (1 - a.miss_probability) * 100);
@@ -1283,8 +1461,9 @@
       try {
         const m = await (await fetch("/metrics")).json();
         const badge = document.getElementById("badge-status");
-        badge.textContent = m.twilio_configured ? "Twilio Live Ready" : "API Connected";
-        document.getElementById("badge-antispam").textContent = `${m.false_alarms_suppressed} False Alarms Blocked`;
+        if (badge) badge.textContent = m.twilio_configured ? "Twilio Live Ready" : "API Connected";
+        const antiSpam = document.getElementById("badge-antispam");
+        if (antiSpam) antiSpam.textContent = `${m.false_alarms_suppressed} False Alarms Blocked`;
         if (first && m.twilio_configured) {
           document.getElementById("in-channel").value = "twilio_whatsapp";
         }
@@ -1408,7 +1587,27 @@
     });
     document.getElementById("btn-step").addEventListener("click", stepTick);
     document.getElementById("btn-reset").addEventListener("click", createLiveTrip);
-    document.getElementById("btn-apply-trip").addEventListener("click", createLiveTrip);
+    document.getElementById("btn-apply-trip").addEventListener("click", () => {
+      createLiveTrip();
+    });
+    ["in-leg1", "in-leg2"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const which = id === "in-leg1" ? "leg1" : "leg2";
+      el.addEventListener("input", () => {
+        clearTimeout(advFetchTimer);
+        if (el.value.replace(/\D/g, "").length >= 4) {
+          advFetchTimer = setTimeout(() => autoFetchAdvancedTimings(which), 500);
+        }
+      });
+      el.addEventListener("change", () => autoFetchAdvancedTimings(which));
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          autoFetchAdvancedTimings("both").then(() => createLiveTrip());
+        }
+      });
+    });
     document.getElementById("btn-test-alert").addEventListener("click", sendTestAlert);
     document.getElementById("btn-rerun-bt").addEventListener("click", () => { loadBacktest(); loadCalibration(); });
     document.getElementById("btn-preview-alert").addEventListener("click", async () => {
